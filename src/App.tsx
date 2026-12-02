@@ -16,7 +16,7 @@ import { findDistrictForPoint } from './utils/geometry';
 import { buildRoadGraph } from './utils/graph';
 import { calculateRoute } from './utils/pathfinding';
 
-const DEFAULT_MAP_URL = '/assets/aistudio/______test______d157a823.json';
+const DEFAULT_MAP_URL = './assets/aistudio/______test______d157a823.json';
 
 export default function App() {
   const [mapData, setMapData] = useState<MapData | null>(null);
