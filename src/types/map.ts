@@ -27,6 +27,8 @@ export interface MapNode {
   id: string;
   x: number;
   z: number;
+  isInterchange?: boolean;
+  interchangeName?: string;
 }
 
 export interface MapEdge {
@@ -38,6 +40,7 @@ export interface MapEdge {
   length?: number;
   oneWay?: boolean;
   speedWeight?: number;
+  highwayRoute?: string;
 }
 
 export interface MapIntersection {
@@ -127,6 +130,7 @@ export interface RouteSegment {
   roadClass?: RoadClass;
   distance: number;
   isClosedWarning?: boolean;
+  stepIndex?: number;
 }
 
 export interface RouteStep {

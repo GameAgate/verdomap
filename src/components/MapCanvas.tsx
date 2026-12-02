@@ -14,6 +14,7 @@ import {
   getPolygonCentroid,
   isPointInBuilding,
 } from '../utils/geometry';
+import { SimulationFrame } from '../utils/simulation';
 
 interface MapCanvasProps {
   mapData: MapData;
@@ -25,6 +26,7 @@ interface MapCanvasProps {
   highlightedRoadName: string | null;
   customPin: { x: number; z: number; label?: string } | null;
   route: RouteResult | null;
+  simFrame?: SimulationFrame | null;
   pickMode: 'origin' | 'destination' | null;
   onSelectBuilding: (building: MapBuilding) => void;
   onMapClickEmpty: (worldPoint: Point2D) => void;
@@ -68,6 +70,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   highlightedRoadName,
   customPin,
   route,
+  simFrame,
   pickMode,
   onSelectBuilding,
   onMapClickEmpty,
@@ -440,7 +443,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
     // 7. Calculated Route Rendering
     if (route && route.segments.length > 0) {
-      for (const seg of route.segments) {
+      for (let segIdx = 0; segIdx < route.segments.length; segIdx++) {
+        const seg = route.segments[segIdx];
         if (seg.points.length < 2) continue;
         const p1 = seg.points[0];
         const p2 = seg.points[seg.points.length - 1];
@@ -448,6 +452,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const sy1 = toScreenY(p1.z);
         const sx2 = toScreenX(p2.x);
         const sy2 = toScreenY(p2.z);
+
+        const isPastSegment = simFrame ? segIdx < simFrame.activeSegmentIndex || simFrame.finished : false;
+        const isActiveSegment = simFrame ? segIdx === simFrame.activeSegmentIndex && !simFrame.finished : false;
 
         ctx.save();
         ctx.lineCap = 'round';
@@ -462,7 +469,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.lineTo(sx2, sy2);
           ctx.stroke();
 
-          ctx.strokeStyle = '#64748B';
+          ctx.strokeStyle = isPastSegment ? '#CBD5E1' : '#64748B';
           ctx.lineWidth = 3.5;
           ctx.beginPath();
           ctx.moveTo(sx1, sy1);
@@ -484,7 +491,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.quadraticCurveTo(ctrlX, ctrlY, sx2, sy2);
           ctx.stroke();
 
-          ctx.strokeStyle = '#9333EA';
+          ctx.strokeStyle = isPastSegment ? '#C4B5FD' : '#9333EA';
           ctx.lineWidth = 3.5;
           ctx.beginPath();
           ctx.moveTo(sx1, sy1);
@@ -495,7 +502,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           const labelX = 0.25 * sx1 + 0.5 * ctrlX + 0.25 * sx2;
           const labelY = 0.25 * sy1 + 0.5 * ctrlY + 0.25 * sy2;
           ctx.setLineDash([]);
-          ctx.fillStyle = '#7C3AED';
+          ctx.fillStyle = isPastSegment ? '#A78BFA' : '#7C3AED';
           ctx.beginPath();
           ctx.roundRect(labelX - 24, labelY - 10, 48, 20, 6);
           ctx.fill();
@@ -506,7 +513,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.fillText('✦ 傳送', labelX, labelY);
         } else {
           // Road or Metro
-          const mainColor = seg.kind === 'metro' ? '#10B981' : '#1A73E8';
+          const baseMainColor = seg.kind === 'metro' ? '#10B981' : '#1A73E8';
+          const mutedColor = isDark ? '#475569' : '#94A3B8';
+          const mainColor = isPastSegment ? mutedColor : baseMainColor;
           const borderColor = isDark ? '#0F172A' : '#FFFFFF';
 
           ctx.strokeStyle = borderColor;
@@ -531,26 +540,39 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           });
           ctx.stroke();
 
+          // Overlay muted traveled prefix on active segment
+          if (isActiveSegment && simFrame) {
+            ctx.strokeStyle = mutedColor;
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(sx1, sy1);
+            ctx.lineTo(toScreenX(simFrame.position.x), toScreenY(simFrame.position.z));
+            ctx.stroke();
+          }
+
           // Direction chevron arrow along long segments
-          const segScreenLen = Math.hypot(sx2 - sx1, sy2 - sy1);
-          if (segScreenLen >= 28) {
-            const angle = Math.atan2(sy2 - sy1, sx2 - sx1);
-            const count = Math.min(4, Math.max(1, Math.floor(segScreenLen / 75)));
-            for (let c = 1; c <= count; c++) {
-              const t = c / (count + 1);
-              const ax = sx1 + (sx2 - sx1) * t;
-              const ay = sy1 + (sy2 - sy1) * t;
-              ctx.save();
-              ctx.translate(ax, ay);
-              ctx.rotate(angle);
-              ctx.strokeStyle = '#FFFFFF';
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.moveTo(-4, -3.5);
-              ctx.lineTo(2.5, 0);
-              ctx.lineTo(-4, 3.5);
-              ctx.stroke();
-              ctx.restore();
+          if (!isPastSegment) {
+            const segScreenLen = Math.hypot(sx2 - sx1, sy2 - sy1);
+            if (segScreenLen >= 28) {
+              const angle = Math.atan2(sy2 - sy1, sx2 - sx1);
+              const count = Math.min(4, Math.max(1, Math.floor(segScreenLen / 75)));
+              for (let c = 1; c <= count; c++) {
+                const t = c / (count + 1);
+                if (isActiveSegment && simFrame && t < simFrame.activeSegmentT) continue;
+                const ax = sx1 + (sx2 - sx1) * t;
+                const ay = sy1 + (sy2 - sy1) * t;
+                ctx.save();
+                ctx.translate(ax, ay);
+                ctx.rotate(angle);
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-4, -3.5);
+                ctx.lineTo(2.5, 0);
+                ctx.lineTo(-4, 3.5);
+                ctx.stroke();
+                ctx.restore();
+              }
             }
           }
         }
@@ -764,6 +786,45 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       }
     }
 
+    // 9.5. Highway Interchange Markers & Labels
+    if (layers.roadClasses.highway !== false && camera.zoom >= 0.22) {
+      for (const n of mapData.nodes) {
+        if (!n.isInterchange || !n.interchangeName) continue;
+        const sx = toScreenX(n.x);
+        const sy = toScreenY(n.z);
+        if (sx < -100 || sx > width + 100 || sy < -60 || sy > height + 60) continue;
+
+        ctx.save();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = isDark ? '#3B82F6' : '#1D4ED8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const icText = `${n.interchangeName}交流道`;
+        ctx.font = '600 11px "Noto Sans TC", sans-serif';
+        const textW = ctx.measureText(icText).width;
+        const icBox: LabelBox = {
+          x1: sx - textW / 2 - 4,
+          y1: sy - 20,
+          x2: sx + textW / 2 + 4,
+          y2: sy - 6,
+        };
+        if (tryReserveBox(icBox)) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = isDark ? 'rgba(11, 18, 32, 0.94)' : 'rgba(255, 255, 255, 0.96)';
+          ctx.strokeText(icText, sx, sy - 13);
+          ctx.fillStyle = isDark ? '#93C5FD' : '#1E40AF';
+          ctx.fillText(icText, sx, sy - 13);
+        }
+        ctx.restore();
+      }
+    }
+
     // 10. Custom Coordinate Pin
     if (customPin) {
       const px = toScreenX(customPin.x);
@@ -834,6 +895,49 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.restore();
     }
 
+    // 12. Simulated Navigation Puck (Google Maps style directional chevron)
+    if (simFrame) {
+      const px = toScreenX(simFrame.position.x);
+      const py = toScreenY(simFrame.position.z);
+
+      ctx.save();
+      ctx.translate(px, py);
+
+      // Soft pulsing accuracy halo
+      ctx.fillStyle = simFrame.isTeleporting
+        ? 'rgba(147, 51, 234, 0.24)'
+        : 'rgba(26, 115, 232, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // White puck base with subtle shadow
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = simFrame.isTeleporting ? '#9333EA' : '#1A73E8';
+      ctx.stroke();
+
+      // Rotated directional navigation arrow
+      ctx.rotate(simFrame.headingRad);
+      ctx.fillStyle = simFrame.isTeleporting ? '#9333EA' : '#1A73E8';
+      ctx.beginPath();
+      ctx.moveTo(8.5, 0);
+      ctx.lineTo(-6, -6);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-6, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
     ctx.restore();
   }, [
     camera,
@@ -847,9 +951,11 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     mapData.districts,
     mapData.metroEdges,
     mapData.metroStations,
+    mapData.nodes,
     nodeById,
     route,
     selectedBuildingId,
+    simFrame,
     sortedRectBuildings,
   ]);
 

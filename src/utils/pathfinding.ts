@@ -94,7 +94,7 @@ function runAStar(
   const goalNode = nodes.get(goalId);
   if (!goalNode || !nodes.has(startId)) return null;
 
-  const maxSpeedFactor = preference === 'shortest' ? 1.0 : 50 / 100; // admissible lower bound
+  const maxSpeedFactor = preference === 'shortest' ? 1.0 : 50 / 130; // admissible lower bound for speedWeight up to 120+
 
   const gScore = new Map<string, number>();
   const fScore = new Map<string, number>();
@@ -340,6 +340,7 @@ function buildTurnByTurnSteps(
     points: Point2D[];
     distance: number;
     isClosedWarning?: boolean;
+    sourceSegments: RouteSegment[];
   }
 
   const grouped: GroupedLeg[] = [];
@@ -354,6 +355,7 @@ function buildTurnByTurnSteps(
       last.points.push(...seg.points.slice(1));
       last.distance += seg.distance;
       if (seg.isClosedWarning) last.isClosedWarning = true;
+      last.sourceSegments.push(seg);
     } else {
       grouped.push({
         kind: seg.kind,
@@ -362,6 +364,7 @@ function buildTurnByTurnSteps(
         points: [...seg.points],
         distance: seg.distance,
         isClosedWarning: seg.isClosedWarning,
+        sourceSegments: [seg],
       });
     }
   }
@@ -371,6 +374,10 @@ function buildTurnByTurnSteps(
 
   for (let i = 0; i < grouped.length; i++) {
     const leg = grouped[i];
+    const stepIndex = steps.length;
+    for (const s of leg.sourceSegments) {
+      s.stepIndex = stepIndex;
+    }
     const pStart = leg.points[0];
     const pFirstNext = leg.points[Math.min(1, leg.points.length - 1)];
     const pLastPrev = leg.points[Math.max(0, leg.points.length - 2)];
@@ -621,10 +628,10 @@ export function calculateRoute(
       roadDistance += seg.distance;
       // Sprinting / boat / horse on fast roads scales with roadClass
       const speedBlocksPerSec =
-        seg.roadClass === 'expressway'
-          ? 16
-          : seg.roadClass === 'highway'
-          ? 13
+        seg.roadClass === 'highway'
+          ? 18
+          : seg.roadClass === 'expressway'
+          ? 15
           : seg.roadClass === 'county'
           ? 10
           : seg.roadClass === 'avenue'

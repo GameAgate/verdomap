@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapCanvas } from './components/MapCanvas';
 import { MapControls } from './components/MapControls';
 import { SearchSidebar } from './components/SearchSidebar';
+import { SimulationHud } from './components/SimulationHud';
 import { createDefaultLayerVisibility } from './constants/mapStyles';
 import {
   CameraState,
@@ -15,8 +16,9 @@ import {
 import { findDistrictForPoint } from './utils/geometry';
 import { buildRoadGraph } from './utils/graph';
 import { calculateRoute } from './utils/pathfinding';
+import { buildSimulationTrack, evaluateSimulationAt } from './utils/simulation';
 
-const DEFAULT_MAP_URL = './assets/aistudio/______test______d157a823.json';
+const DEFAULT_MAP_URL = './assets/aistudio/______test_______2__4ecf9b2f.json';
 
 export default function App() {
   const [mapData, setMapData] = useState<MapData | null>(null);
@@ -30,6 +32,8 @@ export default function App() {
   const [layers, setLayers] = useState<LayerVisibility>(createDefaultLayerVisibility);
 
   const [camera, setCamera] = useState<CameraState>({ x: -2060, z: 2880, zoom: 0.75 });
+  const cameraRef = useRef<CameraState>(camera);
+  cameraRef.current = camera;
   const animFrameRef = useRef<number | null>(null);
 
   const [mode, setMode] = useState<'search' | 'directions'>('search');
@@ -41,6 +45,19 @@ export default function App() {
   const [destination, setDestination] = useState<LocationTarget | null>(null);
   const [preference, setPreference] = useState<RoutePreference>('fastest');
   const [pickMode, setPickMode] = useState<'origin' | 'destination' | null>(null);
+
+  // Simulated navigation state
+  const [isSimulating, setIsSimulating] = useState(false);
+  const [simPlaying, setSimPlaying] = useState(false);
+  const [simTimeSec, setSimTimeSec] = useState(0);
+  const simTimeRef = useRef(0);
+  const [simSpeed, setSimSpeed] = useState<1 | 2 | 4>(1);
+  const [simFollowCamera, setSimFollowCamera] = useState(true);
+  const simFollowRef = useRef(true);
+  simFollowRef.current = simFollowCamera;
+  const simSpeedRef = useRef<1 | 2 | 4>(1);
+  simSpeedRef.current = simSpeed;
+  const simAutoZoomRef = useRef<number | null>(null);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -59,7 +76,7 @@ export default function App() {
   const animateCameraTo = useCallback(
     (target: CameraState, durationMs = 420) => {
       stopAnimation();
-      const start = { ...camera };
+      const start = { ...cameraRef.current };
       const startTime = performance.now();
 
       const step = (now: number) => {
@@ -78,7 +95,7 @@ export default function App() {
       };
       animFrameRef.current = requestAnimationFrame(step);
     },
-    [camera, stopAnimation]
+    [stopAnimation]
   );
 
   const computeBoundsCamera = useCallback(
@@ -144,9 +161,23 @@ export default function App() {
     return calculateRoute(origin, destination, preference, roadGraph, mapData);
   }, [destination, mapData, origin, preference, roadGraph]);
 
-  // Fit route automatically when a new route is produced
+  const simTrack = useMemo(() => {
+    if (!route || route.segments.length === 0) return null;
+    return buildSimulationTrack(route);
+  }, [route]);
+
+  const simFrame = useMemo(() => {
+    if (!isSimulating || !simTrack) return null;
+    return evaluateSimulationAt(simTrack, simTimeSec);
+  }, [isSimulating, simTimeSec, simTrack]);
+
+  // Fit route & reset simulation ONLY when the calculated route itself changes
   const prevRouteKeyRef = useRef<string>('');
   useEffect(() => {
+    simTimeRef.current = 0;
+    setIsSimulating(false);
+    setSimPlaying(false);
+    setSimTimeSec(0);
     if (!route) {
       prevRouteKeyRef.current = '';
       return;
@@ -158,10 +189,94 @@ export default function App() {
     }
   }, [animateCameraTo, computeBoundsCamera, route]);
 
+  const getFollowCameraForPoint = useCallback((pt: Point2D, targetZoom: number): CameraState => {
+    const vw = window.innerWidth;
+    const sidebarShiftWorld = vw >= 640 ? 190 / targetZoom : 0;
+    return {
+      x: pt.x - sidebarShiftWorld,
+      z: pt.z,
+      zoom: targetZoom,
+    };
+  }, []);
+
+  // Simulation playback loop
+  useEffect(() => {
+    if (!isSimulating || !simPlaying || !simTrack) return;
+
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tick = (now: number) => {
+      const dtSec = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
+      lastTs = now;
+
+      const next = Math.min(
+        simTrack.totalSimSeconds,
+        simTimeRef.current + dtSec * simSpeedRef.current
+      );
+      simTimeRef.current = next;
+      setSimTimeSec(next);
+
+      const nextFrame = evaluateSimulationAt(simTrack, next);
+      if (simFollowRef.current) {
+        setCamera((prevCam) => {
+          let z = prevCam.zoom;
+          if (simAutoZoomRef.current !== null) {
+            z = prevCam.zoom + (simAutoZoomRef.current - prevCam.zoom) * 0.18;
+            if (Math.abs(simAutoZoomRef.current - z) < 0.005) {
+              z = simAutoZoomRef.current;
+              simAutoZoomRef.current = null;
+            }
+          }
+          const target = getFollowCameraForPoint(nextFrame.position, z);
+          return {
+            x: prevCam.x + (target.x - prevCam.x) * 0.22,
+            z: prevCam.z + (target.z - prevCam.z) * 0.22,
+            zoom: z,
+          };
+        });
+      }
+
+      if (next >= simTrack.totalSimSeconds) {
+        setSimPlaying(false);
+        return;
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [getFollowCameraForPoint, isSimulating, simPlaying, simTrack]);
+
+  const handleStartSimulation = useCallback(() => {
+    if (!simTrack) return;
+    stopAnimation();
+    simTimeRef.current = 0;
+    setSimTimeSec(0);
+    setSimFollowCamera(true);
+    simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
+    setIsSimulating(true);
+    setSimPlaying(true);
+  }, [simTrack, stopAnimation]);
+
+  const handleStopSimulation = useCallback(() => {
+    simTimeRef.current = 0;
+    setIsSimulating(false);
+    setSimPlaying(false);
+    setSimTimeSec(0);
+    if (route) {
+      animateCameraTo(computeBoundsCamera(route.bounds), 420);
+    }
+  }, [animateCameraTo, computeBoundsCamera, route]);
+
   const focusPoint = useCallback(
     (pt: Point2D, targetZoom?: number) => {
+      if (isSimulating) {
+        setSimFollowCamera(false);
+      }
       const vw = window.innerWidth;
-      const z = targetZoom ?? Math.max(camera.zoom, 1.35);
+      const z = targetZoom ?? Math.max(cameraRef.current.zoom, 1.35);
       const sidebarShiftWorld = vw >= 640 ? 190 / z : 0;
       animateCameraTo({
         x: pt.x - sidebarShiftWorld,
@@ -169,7 +284,7 @@ export default function App() {
         zoom: z,
       });
     },
-    [animateCameraTo, camera.zoom]
+    [animateCameraTo, isSimulating]
   );
 
   const handleSelectBuilding = useCallback(
@@ -306,6 +421,11 @@ export default function App() {
         camera={camera}
         onCameraChange={(cam) => {
           stopAnimation();
+          if (Math.abs(cam.zoom - camera.zoom) >= 1e-6) {
+            simAutoZoomRef.current = null;
+          } else if (isSimulating) {
+            setSimFollowCamera(false);
+          }
           setCamera(cam);
         }}
         layers={layers}
@@ -314,6 +434,7 @@ export default function App() {
         highlightedRoadName={highlightedRoadName}
         customPin={selectedCoord ? { x: selectedCoord.x, z: selectedCoord.z } : null}
         route={route}
+        simFrame={simFrame}
         pickMode={pickMode}
         onSelectBuilding={(b) => {
           if (pickMode === 'origin') {
@@ -402,14 +523,65 @@ export default function App() {
         onStartPickMode={setPickMode}
         onFocusPoint={focusPoint}
         onFitRoute={() => {
+          if (isSimulating) setSimFollowCamera(false);
           if (route) animateCameraTo(computeBoundsCamera(route.bounds), 420);
         }}
         onClearRoute={() => {
+          setIsSimulating(false);
+          setSimPlaying(false);
+          setSimTimeSec(0);
           setOrigin(null);
           setDestination(null);
           setPickMode(null);
         }}
+        isSimulating={isSimulating}
+        activeStepIndex={simFrame ? simFrame.currentStepIndex : null}
+        onStartSimulation={handleStartSimulation}
+        onStopSimulation={handleStopSimulation}
       />
+
+      {isSimulating && route && simFrame && simTrack && (
+        <SimulationHud
+          route={route}
+          frame={simFrame}
+          isPlaying={simPlaying}
+          speedMultiplier={simSpeed}
+          followCamera={simFollowCamera}
+          onTogglePlay={() => setSimPlaying((p) => !p)}
+          onRestart={() => {
+            stopAnimation();
+            simTimeRef.current = 0;
+            setSimTimeSec(0);
+            setSimPlaying(true);
+            setSimFollowCamera(true);
+            simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
+          }}
+          onCycleSpeed={() =>
+            setSimSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))
+          }
+          onToggleFollow={() => {
+            setSimFollowCamera(true);
+            if (!simPlaying) {
+              animateCameraTo(
+                getFollowCameraForPoint(simFrame.position, Math.max(cameraRef.current.zoom, 0.95)),
+                300
+              );
+            } else {
+              simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
+            }
+          }}
+          onSeekRatio={(ratio) => {
+            const nextT = Math.max(0, Math.min(1, ratio)) * simTrack.totalSimSeconds;
+            simTimeRef.current = nextT;
+            setSimTimeSec(nextT);
+            const f = evaluateSimulationAt(simTrack, nextT);
+            if (simFollowCamera) {
+              setCamera(getFollowCameraForPoint(f.position, cameraRef.current.zoom));
+            }
+          }}
+          onStop={handleStopSimulation}
+        />
+      )}
 
       <MapControls
         mapData={mapData}
@@ -417,19 +589,36 @@ export default function App() {
         onLayersChange={setLayers}
         isDark={isDark}
         onToggleDark={() => setIsDark((d) => !d)}
-        onZoomIn={() =>
-          animateCameraTo(
-            { ...camera, zoom: Math.min(8, camera.zoom * 1.4) },
-            220
-          )
-        }
-        onZoomOut={() =>
-          animateCameraTo(
-            { ...camera, zoom: Math.max(0.08, camera.zoom / 1.4) },
-            220
-          )
-        }
-        onFitMap={() => animateCameraTo(computeBoundsCamera(roadGraph.bounds), 420)}
+        onZoomIn={() => {
+          if (isSimulating && simPlaying) {
+            simAutoZoomRef.current = Math.min(
+              8,
+              (simAutoZoomRef.current ?? cameraRef.current.zoom) * 1.4
+            );
+          } else {
+            animateCameraTo(
+              { ...cameraRef.current, zoom: Math.min(8, cameraRef.current.zoom * 1.4) },
+              220
+            );
+          }
+        }}
+        onZoomOut={() => {
+          if (isSimulating && simPlaying) {
+            simAutoZoomRef.current = Math.max(
+              0.08,
+              (simAutoZoomRef.current ?? cameraRef.current.zoom) / 1.4
+            );
+          } else {
+            animateCameraTo(
+              { ...cameraRef.current, zoom: Math.max(0.08, cameraRef.current.zoom / 1.4) },
+              220
+            );
+          }
+        }}
+        onFitMap={() => {
+          if (isSimulating) setSimFollowCamera(false);
+          animateCameraTo(computeBoundsCamera(roadGraph.bounds), 420);
+        }}
         onImportJson={handleImportJson}
         onImportError={(msg) => {
           setImportMessage({ type: 'error', text: msg });

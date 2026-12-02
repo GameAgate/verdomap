@@ -206,10 +206,10 @@ export interface RoadStyleMeta {
 }
 
 export const ROAD_STYLES: Record<string, RoadStyleMeta> = {
-  expressway: {
-    roadClass: 'expressway',
-    label: '快速／高架道路',
-    defaultSpeedWeight: 95,
+  highway: {
+    roadClass: 'highway',
+    label: '高速公路',
+    defaultSpeedWeight: 120,
     baseWidth: 8.5,
     casingWidth: 12.5,
     fillLight: '#2563EB',
@@ -221,10 +221,10 @@ export const ROAD_STYLES: Record<string, RoadStyleMeta> = {
     minZoomForLabel: 0.12,
     order: 5,
   },
-  highway: {
-    roadClass: 'highway',
-    label: '國道／省道',
-    defaultSpeedWeight: 85,
+  expressway: {
+    roadClass: 'expressway',
+    label: '快速／高架道路',
+    defaultSpeedWeight: 95,
     baseWidth: 7.5,
     casingWidth: 11,
     fillLight: '#F97316',

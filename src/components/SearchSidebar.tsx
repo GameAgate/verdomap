@@ -6,9 +6,11 @@ import {
   Crosshair,
   MapPin,
   Navigation,
+  Play,
   Route as RouteIcon,
   Search,
   Sparkles,
+  Square,
   X,
 } from 'lucide-react';
 import { getBuildingStyle, getRoadStyle } from '../constants/mapStyles';
@@ -44,6 +46,10 @@ interface SearchSidebarProps {
   onFocusPoint: (pt: Point2D, zoom?: number) => void;
   onFitRoute: () => void;
   onClearRoute: () => void;
+  isSimulating: boolean;
+  activeStepIndex: number | null;
+  onStartSimulation: () => void;
+  onStopSimulation: () => void;
 }
 
 interface SearchOption {
@@ -86,6 +92,10 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   onFocusPoint,
   onFitRoute,
   onClearRoute,
+  isSimulating,
+  activeStepIndex,
+  onStartSimulation,
+  onStopSimulation,
 }) => {
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -95,6 +105,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   const [originInput, setOriginInput] = useState(origin?.label ?? '');
   const [destInput, setDestInput] = useState(destination?.label ?? '');
   const [activeDirField, setActiveDirField] = useState<'origin' | 'destination' | null>(null);
+  const activeStepRef = React.useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setOriginInput(origin?.label ?? '');
@@ -103,6 +114,18 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   useEffect(() => {
     setDestInput(destination?.label ?? '');
   }, [destination]);
+
+  useEffect(() => {
+    if (isSimulating && window.innerWidth < 640) {
+      setMobileExpanded(false);
+    }
+  }, [isSimulating]);
+
+  useEffect(() => {
+    if (isSimulating && activeStepRef.current) {
+      activeStepRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeStepIndex, isSimulating]);
 
   // Precompute road midpoints grouped by road name
   const roadIndex = useMemo(() => {
@@ -703,44 +726,85 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                           {route.notice}
                         </div>
                       )}
+
+                      {/* Simulated Navigation Primary Trigger */}
+                      {route.segments.length > 0 && (
+                        <div className="mt-2.5">
+                          {isSimulating ? (
+                            <button
+                              type="button"
+                              onClick={onStopSimulation}
+                              className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+                            >
+                              <Square className="w-3.5 h-3.5 fill-current" />
+                              <span>停止模擬導航</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={onStartSimulation}
+                              className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-sm transition-colors cursor-pointer"
+                            >
+                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <span>開始模擬導航</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Turn-by-turn Steps */}
                     <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                      {route.steps.map((step, index) => (
-                        <button
-                          key={step.id}
-                          type="button"
-                          onClick={() => onFocusPoint(step.focusPoint, 1.35)}
-                          className="w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-start gap-3 cursor-pointer"
-                        >
-                          <span
-                            className={`mt-0.5 w-6 h-6 rounded-md flex items-center justify-center text-xs font-semibold shrink-0 ${
-                              step.kind === 'teleport'
-                                ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300'
-                                : step.kind === 'walk'
-                                ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                                : 'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
+                      {route.steps.map((step, index) => {
+                        const isActiveStep = isSimulating && activeStepIndex === index;
+                        return (
+                          <button
+                            key={step.id}
+                            ref={isActiveStep ? activeStepRef : undefined}
+                            type="button"
+                            onClick={() => onFocusPoint(step.focusPoint, 1.35)}
+                            className={`w-full px-4 py-3 text-left transition-colors flex items-start gap-3 cursor-pointer ${
+                              isActiveStep
+                                ? 'bg-blue-50/90 dark:bg-blue-950/50'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                             }`}
                           >
-                            {step.kind === 'teleport' ? (
-                              <Sparkles className="w-3.5 h-3.5" />
-                            ) : (
-                              index + 1
-                            )}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <div className="text-xs sm:text-sm text-slate-800 dark:text-slate-100 leading-snug">
-                              {step.instruction}
+                            <span
+                              className={`mt-0.5 w-6 h-6 rounded-md flex items-center justify-center text-xs font-semibold shrink-0 ${
+                                isActiveStep
+                                  ? 'bg-blue-600 text-white'
+                                  : step.kind === 'teleport'
+                                  ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300'
+                                  : step.kind === 'walk'
+                                  ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                                  : 'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
+                              }`}
+                            >
+                              {step.kind === 'teleport' ? (
+                                <Sparkles className="w-3.5 h-3.5" />
+                              ) : (
+                                index + 1
+                              )}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <div
+                                className={`text-xs sm:text-sm leading-snug ${
+                                  isActiveStep
+                                    ? 'font-semibold text-blue-900 dark:text-blue-100'
+                                    : 'text-slate-800 dark:text-slate-100'
+                                }`}
+                              >
+                                {step.instruction}
+                              </div>
+                              <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+                                <span>{step.turnLabel}</span>
+                                <span>·</span>
+                                <span>{step.directionLabel}</span>
+                              </div>
                             </div>
-                            <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
-                              <span>{step.turnLabel}</span>
-                              <span>·</span>
-                              <span>{step.directionLabel}</span>
-                            </div>
-                          </div>
-                        </button>
-                      ))}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
