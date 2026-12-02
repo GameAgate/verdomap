@@ -1,0 +1,3294 @@
+{
+  "metadata": {
+    "mapName": "維爾多伺服器test(斯和府)",
+    "exportedAt": "2026-12-02T13:21:32.525Z",
+    "version": "1.0.0",
+    "coordinateSystem": "minecraft_xz"
+  },
+  "nodes": [
+    {
+      "id": "node_hns2j7ecc",
+      "x": -2022,
+      "z": 2775
+    },
+    {
+      "id": "node_hns2bk085",
+      "x": -1933,
+      "z": 2775
+    },
+    {
+      "id": "node_ifza9yb1u",
+      "x": -1933,
+      "z": 2727
+    },
+    {
+      "id": "node_j4g82v1pa",
+      "x": -1772,
+      "z": 2727
+    },
+    {
+      "id": "node_jx0ojx65y",
+      "x": -1772,
+      "z": 2690
+    },
+    {
+      "id": "node_o1oltfeg5",
+      "x": -2022,
+      "z": 2727
+    },
+    {
+      "id": "node_p5thd2p2s",
+      "x": -2220,
+      "z": 2727
+    },
+    {
+      "id": "node_q07its0hv",
+      "x": -2264,
+      "z": 2731
+    },
+    {
+      "id": "node_qkwq1ow8w",
+      "x": -2264,
+      "z": 2775
+    },
+    {
+      "id": "node_qmbcf0sh7",
+      "x": -2249,
+      "z": 2730
+    },
+    {
+      "id": "node_vuj65hbz0",
+      "x": -2022,
+      "z": 2848
+    },
+    {
+      "id": "node_x0cjmshsd",
+      "x": -1951,
+      "z": 2848
+    },
+    {
+      "id": "node_xgypohupr",
+      "x": -1929,
+      "z": 2852
+    },
+    {
+      "id": "node_ykkywcj4r",
+      "x": -1933,
+      "z": 2808
+    },
+    {
+      "id": "node_yyc9hw6hv",
+      "x": -1925,
+      "z": 2808
+    },
+    {
+      "id": "node_zaa11zfso",
+      "x": -1925,
+      "z": 2828
+    },
+    {
+      "id": "node_zp2xwuphy",
+      "x": -1929,
+      "z": 2828
+    },
+    {
+      "id": "node_0101aibm4",
+      "x": -1929,
+      "z": 2892
+    },
+    {
+      "id": "node_0ec9oxahu",
+      "x": -1908,
+      "z": 2892
+    },
+    {
+      "id": "node_1o1rol8cg",
+      "x": -1908,
+      "z": 3029
+    },
+    {
+      "id": "node_29ars2ney",
+      "x": -1967,
+      "z": 3029
+    },
+    {
+      "id": "node_2zagav5lb",
+      "x": -1967,
+      "z": 3247
+    },
+    {
+      "id": "node_3gk0c61sr",
+      "x": -1979,
+      "z": 3267
+    },
+    {
+      "id": "node_44l5xxoy4",
+      "x": -1979,
+      "z": 3334
+    },
+    {
+      "id": "node_5lowzhn1t",
+      "x": -2021,
+      "z": 3334
+    },
+    {
+      "id": "node_6209dppto",
+      "x": -2021,
+      "z": 3384
+    },
+    {
+      "id": "node_6nz4dnvjt",
+      "x": -2199,
+      "z": 3383
+    },
+    {
+      "id": "node_7bfsxs2dc",
+      "x": -2198,
+      "z": 3629
+    },
+    {
+      "id": "node_7yw8pe9i4",
+      "x": -2513,
+      "z": 3630
+    },
+    {
+      "id": "node_99ah9npnu",
+      "x": -2512,
+      "z": 3787
+    },
+    {
+      "id": "node_u1c9fwa1u",
+      "x": -1989,
+      "z": 2775
+    },
+    {
+      "id": "node_u1c9bay44",
+      "x": -1989,
+      "z": 2820
+    },
+    {
+      "id": "node_ug0m463g0",
+      "x": -1985,
+      "z": 2828
+    },
+    {
+      "id": "node_unlksn7mv",
+      "x": -1985,
+      "z": 2820
+    },
+    {
+      "id": "node_v1ba8m6au",
+      "x": -1985,
+      "z": 2865
+    },
+    {
+      "id": "node_vp3phm3y8",
+      "x": -1952,
+      "z": 2820
+    },
+    {
+      "id": "node_vw90bxip3",
+      "x": -1952,
+      "z": 2808
+    },
+    {
+      "id": "node_9r2a2w06i",
+      "x": -1939,
+      "z": 2828
+    },
+    {
+      "id": "node_9xh9bukvq",
+      "x": -1939,
+      "z": 2830
+    },
+    {
+      "id": "node_ajrhmj2f0",
+      "x": -1959,
+      "z": 2820
+    },
+    {
+      "id": "node_akny9p7n2",
+      "x": -1959,
+      "z": 2828
+    },
+    {
+      "id": "node_buixr4zz0",
+      "x": -1925,
+      "z": 2812
+    },
+    {
+      "id": "node_buixf9lvn",
+      "x": -1845,
+      "z": 2811
+    },
+    {
+      "id": "node_dp8vbpjpv",
+      "x": -1889,
+      "z": 2808
+    },
+    {
+      "id": "node_dp8vwcrcc",
+      "x": -1889,
+      "z": 2727
+    },
+    {
+      "id": "node_dtn35vxal",
+      "x": -1889,
+      "z": 2812
+    },
+    {
+      "id": "node_lq4g5n6ox",
+      "x": -2022,
+      "z": 2891
+    },
+    {
+      "id": "node_mtjdba5s5",
+      "x": -2137,
+      "z": 2893
+    },
+    {
+      "id": "node_mtjdyg95o",
+      "x": -1952,
+      "z": 2889
+    },
+    {
+      "id": "node_q4b3nz49m",
+      "x": -1929,
+      "z": 2864
+    },
+    {
+      "id": "node_qaivpen2k",
+      "x": -1997,
+      "z": 2865
+    },
+    {
+      "id": "node_qhd3dkmie",
+      "x": -1952,
+      "z": 2864
+    },
+    {
+      "id": "node_r6qn31ll2",
+      "x": -1964,
+      "z": 2889
+    },
+    {
+      "id": "node_r85ir12qw",
+      "x": -1964,
+      "z": 2864
+    },
+    {
+      "id": "node_ax84ejs81",
+      "x": -2220,
+      "z": 2644
+    },
+    {
+      "id": "node_ax842570k",
+      "x": -2220,
+      "z": 2848
+    },
+    {
+      "id": "node_b1brh70r0",
+      "x": -2200,
+      "z": 2744
+    },
+    {
+      "id": "node_bi6ued9s6",
+      "x": -2220,
+      "z": 2992
+    },
+    {
+      "id": "node_bi6u34t0p",
+      "x": -2220,
+      "z": 2848
+    },
+    {
+      "id": "node_cniwlxgkx",
+      "x": -2207,
+      "z": 3005
+    },
+    {
+      "id": "node_cniw5x5f2",
+      "x": -2220,
+      "z": 2992
+    },
+    {
+      "id": "node_czuxa2g74",
+      "x": -2207,
+      "z": 3005
+    },
+    {
+      "id": "node_czux8r0ax",
+      "x": -2207,
+      "z": 3105
+    },
+    {
+      "id": "node_dvbg0pqf2",
+      "x": -2220,
+      "z": 2910
+    },
+    {
+      "id": "node_dvbgkgeqv",
+      "x": -2164,
+      "z": 2910
+    },
+    {
+      "id": "node_eh3efxzm1",
+      "x": -2137,
+      "z": 2893
+    },
+    {
+      "id": "node_ei1f14v3l",
+      "x": -2164,
+      "z": 2910
+    },
+    {
+      "id": "node_eqgqgd6ez",
+      "x": -2022,
+      "z": 2848
+    },
+    {
+      "id": "node_eseyuen5w",
+      "x": -2220,
+      "z": 2848
+    },
+    {
+      "id": "node_f0q2jfvyr",
+      "x": -2164,
+      "z": 2910
+    },
+    {
+      "id": "node_f6o4zrnrf",
+      "x": -2164,
+      "z": 2910
+    },
+    {
+      "id": "node_f9ccczl1h",
+      "x": -2164,
+      "z": 2848
+    },
+    {
+      "id": "node_f9g6ye2k0",
+      "x": -1952,
+      "z": 2889
+    },
+    {
+      "id": "node_fca01kypp",
+      "x": -1955,
+      "z": 2896
+    },
+    {
+      "id": "node_fury6dg7p",
+      "x": -1955,
+      "z": 2896
+    },
+    {
+      "id": "node_fz6wcn6ku",
+      "x": -1955,
+      "z": 2929
+    },
+    {
+      "id": "node_gda6wa5zr",
+      "x": -1955,
+      "z": 2929
+    },
+    {
+      "id": "node_gg12x1kyc",
+      "x": -1929,
+      "z": 2929
+    },
+    {
+      "id": "node_gkhrhi50n",
+      "x": -1929,
+      "z": 2892
+    },
+    {
+      "id": "node_glk7yf7zo",
+      "x": -1929,
+      "z": 2938
+    },
+    {
+      "id": "node_imfc95bnn",
+      "x": -1967,
+      "z": 3029
+    },
+    {
+      "id": "node_inm1l3j7b",
+      "x": -2010,
+      "z": 3029
+    },
+    {
+      "id": "node_iuo18zmp8",
+      "x": -2013,
+      "z": 2890
+    },
+    {
+      "id": "node_iyblimbw5",
+      "x": -2013,
+      "z": 2890
+    },
+    {
+      "id": "node_z18qvc0do",
+      "x": -2130,
+      "z": 2643
+    },
+    {
+      "id": "node_z7gr8b85y",
+      "x": -2047,
+      "z": 2640
+    },
+    {
+      "id": "node_zjm3jdzck",
+      "x": -2094,
+      "z": 2641
+    },
+    {
+      "id": "node_zl9nx3042",
+      "x": -2095,
+      "z": 2562
+    },
+    {
+      "id": "node_zqubekhtu",
+      "x": -2165,
+      "z": 2562
+    },
+    {
+      "id": "node_1m0bbaiee",
+      "x": -2228,
+      "z": 2661
+    },
+    {
+      "id": "node_1mhodeyt2",
+      "x": -2257,
+      "z": 2644
+    },
+    {
+      "id": "node_8dl4mqw9o",
+      "x": -2045,
+      "z": 3057
+    },
+    {
+      "id": "node_8k0f1dn9z",
+      "x": -2125,
+      "z": 3057
+    },
+    {
+      "id": "node_8nz3k1cwp",
+      "x": -2167,
+      "z": 3057
+    },
+    {
+      "id": "node_8rd3uggpu",
+      "x": -2167,
+      "z": 3105
+    },
+    {
+      "id": "node_8xug659ov",
+      "x": -2277,
+      "z": 3105
+    },
+    {
+      "id": "node_93ioeh7nj",
+      "x": -2277,
+      "z": 3169
+    },
+    {
+      "id": "node_9va03w0so",
+      "x": -2479,
+      "z": 2846
+    },
+    {
+      "id": "node_a9pkms8z3",
+      "x": -2479,
+      "z": 3168
+    },
+    {
+      "id": "node_amkga1965",
+      "x": -2055,
+      "z": 3169
+    },
+    {
+      "id": "node_asl4qyv71",
+      "x": -2276,
+      "z": 3270
+    },
+    {
+      "id": "node_b1h3czg1v",
+      "x": -2221,
+      "z": 3271
+    },
+    {
+      "id": "node_b67k8fz27",
+      "x": -2219,
+      "z": 3277
+    },
+    {
+      "id": "node_b8bdni1gj",
+      "x": -2221,
+      "z": 3323
+    },
+    {
+      "id": "node_bhjtgv00f",
+      "x": -2222,
+      "z": 3384
+    },
+    {
+      "id": "node_bx754vdx4",
+      "x": -2134,
+      "z": 3169
+    },
+    {
+      "id": "node_byugw4pa6",
+      "x": -2134,
+      "z": 3264
+    },
+    {
+      "id": "node_c3tlqvonw",
+      "x": -2134,
+      "z": 3221
+    },
+    {
+      "id": "node_c6nkvq8en",
+      "x": -2072,
+      "z": 3221
+    },
+    {
+      "id": "node_ca808a6rk",
+      "x": -2178,
+      "z": 3265
+    },
+    {
+      "id": "node_ccptqkzws",
+      "x": -2048,
+      "z": 3266
+    },
+    {
+      "id": "node_cflt2kvt7",
+      "x": -2047,
+      "z": 3302
+    },
+    {
+      "id": "node_chft1mw2m",
+      "x": -1999,
+      "z": 3302
+    },
+    {
+      "id": "node_cjhkt4sud",
+      "x": -1999,
+      "z": 3328
+    },
+    {
+      "id": "node_du0y75kft",
+      "x": -2220,
+      "z": 2885
+    },
+    {
+      "id": "node_dwvue03aa",
+      "x": -2288,
+      "z": 2885
+    },
+    {
+      "id": "node_e1u2lqe72",
+      "x": -2287,
+      "z": 2784
+    },
+    {
+      "id": "node_fzk548mf9",
+      "x": -1803,
+      "z": 3030
+    },
+    {
+      "id": "node_g8uti05oi",
+      "x": -1803,
+      "z": 3164
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_hns207yb2",
+      "fromNodeId": "node_hns2j7ecc",
+      "toNodeId": "node_hns2bk085",
+      "roadClass": "avenue",
+      "name": "舊城東路",
+      "length": 89,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_ifzad7ao2",
+      "fromNodeId": "node_ifza9yb1u",
+      "toNodeId": "node_hns2bk085",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 48,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_j4g8ex8xf",
+      "fromNodeId": "node_ifza9yb1u",
+      "toNodeId": "node_j4g82v1pa",
+      "roadClass": "avenue",
+      "name": "斯和東路",
+      "length": 161,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_jx0n0er5r",
+      "fromNodeId": "node_jx0ojx65y",
+      "toNodeId": "node_j4g82v1pa",
+      "roadClass": "avenue",
+      "name": "斯和東路",
+      "length": 37,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_o1olqw2iv",
+      "fromNodeId": "node_o1oltfeg5",
+      "toNodeId": "node_ifza9yb1u",
+      "roadClass": "county",
+      "name": "斯和東路(西縱貫)",
+      "length": 89,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_p5th6kndi",
+      "fromNodeId": "node_o1oltfeg5",
+      "toNodeId": "node_p5thd2p2s",
+      "roadClass": "county",
+      "name": "斯和西路(西縱貫)",
+      "length": 198,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_qkwqcxpul",
+      "fromNodeId": "node_q07its0hv",
+      "toNodeId": "node_qkwq1ow8w",
+      "roadClass": "avenue",
+      "name": "舊城西路",
+      "length": 44,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_qmbcrk66c",
+      "fromNodeId": "node_q07its0hv",
+      "toNodeId": "node_qmbcf0sh7",
+      "roadClass": "county",
+      "name": "斯和西路(西縱貫)",
+      "length": 15,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_qmbcwe05w",
+      "fromNodeId": "node_qmbcf0sh7",
+      "toNodeId": "node_p5thd2p2s",
+      "roadClass": "county",
+      "name": "斯和西路(西縱貫)",
+      "length": 29.2,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_t7i5id5kv",
+      "fromNodeId": "node_qkwq1ow8w",
+      "toNodeId": "node_hns2j7ecc",
+      "roadClass": "avenue",
+      "name": "舊城西路",
+      "length": 242,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_vuj6x2zxu",
+      "fromNodeId": "node_vuj65hbz0",
+      "toNodeId": "node_o1oltfeg5",
+      "roadClass": "avenue",
+      "name": "農場街",
+      "length": 121,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_x0cix1xae",
+      "fromNodeId": "node_vuj65hbz0",
+      "toNodeId": "node_x0cjmshsd",
+      "roadClass": "local",
+      "name": "聖歌來花大道一段",
+      "length": 71,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_xgyp2ujn4",
+      "fromNodeId": "node_xgypohupr",
+      "toNodeId": "node_x0cjmshsd",
+      "roadClass": "local",
+      "name": "聖歌來花大道一段",
+      "length": 22.4,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_ykkysr8v9",
+      "fromNodeId": "node_hns2bk085",
+      "toNodeId": "node_ykkywcj4r",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 33,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_yyc98dhs4",
+      "fromNodeId": "node_yyc9hw6hv",
+      "toNodeId": "node_ykkywcj4r",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 8,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_zaa13sieh",
+      "fromNodeId": "node_yyc9hw6hv",
+      "toNodeId": "node_zaa11zfso",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 20,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_zp2x62wcw",
+      "fromNodeId": "node_zp2xwuphy",
+      "toNodeId": "node_zaa11zfso",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 4,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_0ec9iaspa",
+      "fromNodeId": "node_0ec9oxahu",
+      "toNodeId": "node_0101aibm4",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 21,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_1o1rd3ye6",
+      "fromNodeId": "node_0ec9oxahu",
+      "toNodeId": "node_1o1rol8cg",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 137,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_29arwm2kp",
+      "fromNodeId": "node_29ars2ney",
+      "toNodeId": "node_1o1rol8cg",
+      "roadClass": "county",
+      "name": "苦力南路(西縱貫)",
+      "length": 59,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_2zagqd4se",
+      "fromNodeId": "node_29ars2ney",
+      "toNodeId": "node_2zagav5lb",
+      "roadClass": "county",
+      "name": "苦力南路(西縱貫)",
+      "length": 218,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_3gk0v02t8",
+      "fromNodeId": "node_3gk0c61sr",
+      "toNodeId": "node_2zagav5lb",
+      "roadClass": "county",
+      "name": "苦力南路(西縱貫)",
+      "length": 23.3,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_44l5jhthi",
+      "fromNodeId": "node_3gk0c61sr",
+      "toNodeId": "node_44l5xxoy4",
+      "roadClass": "expressway",
+      "name": "八千代高架道路(西縱貫)",
+      "length": 67,
+      "oneWay": false,
+      "speedWeight": 95
+    },
+    {
+      "id": "edge_5low7pl5j",
+      "fromNodeId": "node_5lowzhn1t",
+      "toNodeId": "node_44l5xxoy4",
+      "roadClass": "expressway",
+      "name": "八千代高架道路(西縱貫)",
+      "length": 42,
+      "oneWay": false,
+      "speedWeight": 95
+    },
+    {
+      "id": "edge_6209szm2i",
+      "fromNodeId": "node_5lowzhn1t",
+      "toNodeId": "node_6209dppto",
+      "roadClass": "expressway",
+      "name": "八千代高架道路(西縱貫)",
+      "length": 50,
+      "oneWay": false,
+      "speedWeight": 95
+    },
+    {
+      "id": "edge_6nz4pz70a",
+      "fromNodeId": "node_6nz4dnvjt",
+      "toNodeId": "node_6209dppto",
+      "roadClass": "expressway",
+      "name": "八千代高架道路(西縱貫)",
+      "length": 178,
+      "oneWay": false,
+      "speedWeight": 95
+    },
+    {
+      "id": "edge_7bfs5dzxy",
+      "fromNodeId": "node_6nz4dnvjt",
+      "toNodeId": "node_7bfsxs2dc",
+      "roadClass": "expressway",
+      "name": "八千代高架道路(西縱貫)",
+      "length": 246,
+      "oneWay": false,
+      "speedWeight": 95
+    },
+    {
+      "id": "edge_7yw8nky63",
+      "fromNodeId": "node_7yw8pe9i4",
+      "toNodeId": "node_7bfsxs2dc",
+      "roadClass": "expressway",
+      "name": "八千代高架道路(西縱貫)",
+      "length": 315,
+      "oneWay": false,
+      "speedWeight": 95
+    },
+    {
+      "id": "edge_99ahoa1l5",
+      "fromNodeId": "node_7yw8pe9i4",
+      "toNodeId": "node_99ah9npnu",
+      "roadClass": "expressway",
+      "name": "八千代高架道路(西縱貫)",
+      "length": 157,
+      "oneWay": false,
+      "speedWeight": 95
+    },
+    {
+      "id": "edge_u1c9ufnn7",
+      "fromNodeId": "node_u1c9fwa1u",
+      "toNodeId": "node_u1c9bay44",
+      "roadClass": "local",
+      "name": "華安街",
+      "length": 45,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_unljyajcx",
+      "fromNodeId": "node_unlksn7mv",
+      "toNodeId": "node_u1c9bay44",
+      "roadClass": "local",
+      "name": "華安街",
+      "length": 4,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_v1bafe4n3",
+      "fromNodeId": "node_unlksn7mv",
+      "toNodeId": "node_v1ba8m6au",
+      "roadClass": "local",
+      "name": "華安街",
+      "length": 45,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_vw90lima5",
+      "fromNodeId": "node_vp3phm3y8",
+      "toNodeId": "node_vw90bxip3",
+      "roadClass": "local",
+      "name": "恥辱街",
+      "length": 12,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_w0s3jhemk",
+      "fromNodeId": "node_vw90bxip3",
+      "toNodeId": "node_ykkywcj4r",
+      "roadClass": "local",
+      "name": "恥辱街",
+      "length": 19,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_9xh9jz90s",
+      "fromNodeId": "node_9r2a2w06i",
+      "toNodeId": "node_9xh9bukvq",
+      "roadClass": "local",
+      "name": "都城街",
+      "length": 2,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_ajrh561y6",
+      "fromNodeId": "node_unlksn7mv",
+      "toNodeId": "node_ajrhmj2f0",
+      "roadClass": "local",
+      "name": "恥辱街",
+      "length": 26,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_ajrhbitqq",
+      "fromNodeId": "node_ajrhmj2f0",
+      "toNodeId": "node_vp3phm3y8",
+      "roadClass": "local",
+      "name": "恥辱街",
+      "length": 7,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_aknytf752",
+      "fromNodeId": "node_ug0m463g0",
+      "toNodeId": "node_akny9p7n2",
+      "roadClass": "local",
+      "name": "都城街",
+      "length": 26,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_aknykxq48",
+      "fromNodeId": "node_akny9p7n2",
+      "toNodeId": "node_9r2a2w06i",
+      "roadClass": "local",
+      "name": "都城街",
+      "length": 20,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_aknyubg8f",
+      "fromNodeId": "node_ajrhmj2f0",
+      "toNodeId": "node_akny9p7n2",
+      "roadClass": "local",
+      "name": "一般道路",
+      "length": 8,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_dp8ve41qf",
+      "fromNodeId": "node_dp8vbpjpv",
+      "toNodeId": "node_dp8vwcrcc",
+      "roadClass": "local",
+      "name": "鍛造街",
+      "length": 81,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_dtn3c5mm5",
+      "fromNodeId": "node_buixr4zz0",
+      "toNodeId": "node_dtn35vxal",
+      "roadClass": "local",
+      "name": "炸石街",
+      "length": 36,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_dtn3zsylt",
+      "fromNodeId": "node_dtn35vxal",
+      "toNodeId": "node_buixf9lvn",
+      "roadClass": "local",
+      "name": "炸石街",
+      "length": 44,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_dtn3egl4m",
+      "fromNodeId": "node_dp8vbpjpv",
+      "toNodeId": "node_dtn35vxal",
+      "roadClass": "local",
+      "name": "鍛造街",
+      "length": 4,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_lq4g2fla5",
+      "fromNodeId": "node_vuj65hbz0",
+      "toNodeId": "node_lq4g5n6ox",
+      "roadClass": "local",
+      "name": "農場街",
+      "length": 43,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_q4b30652a",
+      "fromNodeId": "node_zp2xwuphy",
+      "toNodeId": "node_q4b3nz49m",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 36,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_q4b3gam68",
+      "fromNodeId": "node_q4b3nz49m",
+      "toNodeId": "node_0101aibm4",
+      "roadClass": "county",
+      "name": "苦力北路(西縱貫)",
+      "length": 28,
+      "oneWay": false,
+      "speedWeight": 70
+    },
+    {
+      "id": "edge_qaiv0v2st",
+      "fromNodeId": "node_v1ba8m6au",
+      "toNodeId": "node_qaivpen2k",
+      "roadClass": "local",
+      "name": "冬瓜街",
+      "length": 12,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_qhd3db4qv",
+      "fromNodeId": "node_mtjdyg95o",
+      "toNodeId": "node_qhd3dkmie",
+      "roadClass": "local",
+      "name": "冬瓜街",
+      "length": 25,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_r6qnvomsq",
+      "fromNodeId": "node_mtjdba5s5",
+      "toNodeId": "node_r6qn31ll2",
+      "roadClass": "local",
+      "name": "南瓜街",
+      "length": 173,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_r6qn89zjg",
+      "fromNodeId": "node_r6qn31ll2",
+      "toNodeId": "node_mtjdyg95o",
+      "roadClass": "local",
+      "name": "南瓜街",
+      "length": 12,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_r85i3f43i",
+      "fromNodeId": "node_v1ba8m6au",
+      "toNodeId": "node_r85ir12qw",
+      "roadClass": "local",
+      "name": "冬瓜街",
+      "length": 21,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_r85iiwyj3",
+      "fromNodeId": "node_r85ir12qw",
+      "toNodeId": "node_qhd3dkmie",
+      "roadClass": "local",
+      "name": "冬瓜街",
+      "length": 12,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_r85jlhguc",
+      "fromNodeId": "node_r6qn31ll2",
+      "toNodeId": "node_r85ir12qw",
+      "roadClass": "local",
+      "name": "西瓜街",
+      "length": 25,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_ax836pv10",
+      "fromNodeId": "node_ax84ejs81",
+      "toNodeId": "node_ax842570k",
+      "roadClass": "avenue",
+      "name": "市政北路",
+      "length": 204,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_cniw4o9ip",
+      "fromNodeId": "node_cniwlxgkx",
+      "toNodeId": "node_cniw5x5f2",
+      "roadClass": "avenue",
+      "name": "市政南路",
+      "length": 18.4,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_czux0d13n",
+      "fromNodeId": "node_czuxa2g74",
+      "toNodeId": "node_czux8r0ax",
+      "roadClass": "avenue",
+      "name": "市政南路",
+      "length": 100,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_dvbgelhur",
+      "fromNodeId": "node_dvbg0pqf2",
+      "toNodeId": "node_dvbgkgeqv",
+      "roadClass": "local",
+      "name": "上山街",
+      "length": 56,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_ei1fpedb6",
+      "fromNodeId": "node_eh3efxzm1",
+      "toNodeId": "node_ei1f14v3l",
+      "roadClass": "local",
+      "name": "南瓜街",
+      "length": 31.9,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_esey9vqf6",
+      "fromNodeId": "node_eqgqgd6ez",
+      "toNodeId": "node_eseyuen5w",
+      "roadClass": "avenue",
+      "name": "聖歌來花大道二段",
+      "length": 198,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_f9ccaw8nm",
+      "fromNodeId": "node_f6o4zrnrf",
+      "toNodeId": "node_f9ccczl1h",
+      "roadClass": "local",
+      "name": "楓葉街一段",
+      "length": 62,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_fca1s033x",
+      "fromNodeId": "node_f9g6ye2k0",
+      "toNodeId": "node_fca01kypp",
+      "roadClass": "local",
+      "name": "冬瓜街",
+      "length": 7.6,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_fz6wniqpc",
+      "fromNodeId": "node_fury6dg7p",
+      "toNodeId": "node_fz6wcn6ku",
+      "roadClass": "local",
+      "name": "冬瓜街",
+      "length": 33,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_gg13u16s5",
+      "fromNodeId": "node_gda6wa5zr",
+      "toNodeId": "node_gg12x1kyc",
+      "roadClass": "local",
+      "name": "冬瓜街",
+      "length": 26,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_glk79o6hm",
+      "fromNodeId": "node_gkhrhi50n",
+      "toNodeId": "node_glk7yf7zo",
+      "roadClass": "local",
+      "name": "塔前街",
+      "length": 46,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_inm1q4ckc",
+      "fromNodeId": "node_imfc95bnn",
+      "toNodeId": "node_inm1l3j7b",
+      "roadClass": "avenue",
+      "name": "後山街",
+      "length": 43,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_j33lati4w",
+      "fromNodeId": "node_iyblimbw5",
+      "toNodeId": "node_inm1l3j7b",
+      "roadClass": "local",
+      "name": "凝喵街",
+      "length": 139,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_z7gr8kdcd",
+      "fromNodeId": "node_o1oltfeg5",
+      "toNodeId": "node_z7gr8b85y",
+      "roadClass": "avenue",
+      "name": "縣聽路",
+      "length": 90.5,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_zjm3dpff8",
+      "fromNodeId": "node_z7gr8b85y",
+      "toNodeId": "node_zjm3jdzck",
+      "roadClass": "avenue",
+      "name": "縣聽路",
+      "length": 47,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_zjm3fctzr",
+      "fromNodeId": "node_zjm3jdzck",
+      "toNodeId": "node_ax84ejs81",
+      "roadClass": "avenue",
+      "name": "縣聽路",
+      "length": 126,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_zl9n1bsy6",
+      "fromNodeId": "node_zjm3jdzck",
+      "toNodeId": "node_zl9nx3042",
+      "roadClass": "local",
+      "name": "沙海街",
+      "length": 79,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_zqubtb6lk",
+      "fromNodeId": "node_zl9nx3042",
+      "toNodeId": "node_zqubekhtu",
+      "roadClass": "local",
+      "name": "沙海街",
+      "length": 70,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_1m0b3tnjs",
+      "fromNodeId": "node_ax84ejs81",
+      "toNodeId": "node_1m0bbaiee",
+      "roadClass": "avenue",
+      "name": "縣聽路",
+      "length": 18.8,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_1m0bn1n2m",
+      "fromNodeId": "node_1m0bbaiee",
+      "toNodeId": "node_q07its0hv",
+      "roadClass": "avenue",
+      "name": "縣聽路",
+      "length": 78.7,
+      "oneWay": false,
+      "speedWeight": 50
+    },
+    {
+      "id": "edge_1mhowenzo",
+      "fromNodeId": "node_1m0bbaiee",
+      "toNodeId": "node_1mhodeyt2",
+      "roadClass": "local",
+      "name": "一般道路",
+      "length": 33.6,
+      "oneWay": false,
+      "speedWeight": 30
+    },
+    {
+      "id": "edge_8dl41j064",
+      "fromNodeId": "node_inm1l3j7b",
+      "toNodeId": "node_8dl4mqw9o",
+      "roadClass": "avenue",
+      "name": "後山街",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 44.8
+    },
+    {
+      "id": "edge_8k0fdjg76",
+      "fromNodeId": "node_8dl4mqw9o",
+      "toNodeId": "node_8k0f1dn9z",
+      "roadClass": "avenue",
+      "name": "後山街",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 80
+    },
+    {
+      "id": "edge_8nz3q5ws5",
+      "fromNodeId": "node_8k0f1dn9z",
+      "toNodeId": "node_8nz3k1cwp",
+      "roadClass": "avenue",
+      "name": "後山街",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 42
+    },
+    {
+      "id": "edge_8rd3r8ko0",
+      "fromNodeId": "node_8nz3k1cwp",
+      "toNodeId": "node_8rd3uggpu",
+      "roadClass": "avenue",
+      "name": "後山街",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 48
+    },
+    {
+      "id": "edge_8tlze7wj3",
+      "fromNodeId": "node_8rd3uggpu",
+      "toNodeId": "node_czux8r0ax",
+      "roadClass": "avenue",
+      "name": "後山街",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 40
+    },
+    {
+      "id": "edge_8xugw5tdn",
+      "fromNodeId": "node_czux8r0ax",
+      "toNodeId": "node_8xug659ov",
+      "roadClass": "avenue",
+      "name": "後山街",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 70
+    },
+    {
+      "id": "edge_93io5gvvc",
+      "fromNodeId": "node_8xug659ov",
+      "toNodeId": "node_93ioeh7nj",
+      "roadClass": "avenue",
+      "name": "後山街",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 64
+    },
+    {
+      "id": "edge_9va0p68sv",
+      "fromNodeId": "node_ax842570k",
+      "toNodeId": "node_9va03w0so",
+      "roadClass": "avenue",
+      "name": "聖歌來花大道三段",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 259
+    },
+    {
+      "id": "edge_a9pkxjcbg",
+      "fromNodeId": "node_9va03w0so",
+      "toNodeId": "node_a9pkms8z3",
+      "roadClass": "avenue",
+      "name": "聖歌來花大道四段",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 322
+    },
+    {
+      "id": "edge_ajq0vdewh",
+      "fromNodeId": "node_a9pkms8z3",
+      "toNodeId": "node_93ioeh7nj",
+      "roadClass": "avenue",
+      "name": "聖歌來花大道三段",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 202
+    },
+    {
+      "id": "edge_asl4mg7uk",
+      "fromNodeId": "node_93ioeh7nj",
+      "toNodeId": "node_asl4qyv71",
+      "roadClass": "avenue",
+      "name": "西海路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 101
+    },
+    {
+      "id": "edge_b1h3m553z",
+      "fromNodeId": "node_asl4qyv71",
+      "toNodeId": "node_b1h3czg1v",
+      "roadClass": "avenue",
+      "name": "西海路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 55
+    },
+    {
+      "id": "edge_b8bdsct3y",
+      "fromNodeId": "node_b1h3czg1v",
+      "toNodeId": "node_b8bdni1gj",
+      "roadClass": "avenue",
+      "name": "西海路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 52
+    },
+    {
+      "id": "edge_bhjtnppeo",
+      "fromNodeId": "node_b8bdni1gj",
+      "toNodeId": "node_bhjtgv00f",
+      "roadClass": "avenue",
+      "name": "西海路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 61
+    },
+    {
+      "id": "edge_bx75jwyx9",
+      "fromNodeId": "node_93ioeh7nj",
+      "toNodeId": "node_bx754vdx4",
+      "roadClass": "avenue",
+      "name": "聖歌來花大道四段",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 143
+    },
+    {
+      "id": "edge_bx75o1y92",
+      "fromNodeId": "node_bx754vdx4",
+      "toNodeId": "node_amkga1965",
+      "roadClass": "avenue",
+      "name": "聖歌來花大道四段",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 79
+    },
+    {
+      "id": "edge_c3tljihoh",
+      "fromNodeId": "node_bx754vdx4",
+      "toNodeId": "node_c3tlqvonw",
+      "roadClass": "avenue",
+      "name": "格魯卡路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 52
+    },
+    {
+      "id": "edge_c3tlpvaoo",
+      "fromNodeId": "node_c3tlqvonw",
+      "toNodeId": "node_byugw4pa6",
+      "roadClass": "avenue",
+      "name": "格魯卡路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 43
+    },
+    {
+      "id": "edge_c6nk1uk5b",
+      "fromNodeId": "node_c3tlqvonw",
+      "toNodeId": "node_c6nkvq8en",
+      "roadClass": "local",
+      "name": "費雪街",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 62
+    },
+    {
+      "id": "edge_cb8ig3hau",
+      "fromNodeId": "node_ca808a6rk",
+      "toNodeId": "node_byugw4pa6",
+      "roadClass": "local",
+      "name": "八鹿街",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 44
+    },
+    {
+      "id": "edge_ccpt7pzbk",
+      "fromNodeId": "node_byugw4pa6",
+      "toNodeId": "node_ccptqkzws",
+      "roadClass": "local",
+      "name": "八鹿街",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 86
+    },
+    {
+      "id": "edge_cflttw418",
+      "fromNodeId": "node_ccptqkzws",
+      "toNodeId": "node_cflt2kvt7",
+      "roadClass": "local",
+      "name": "八鹿街",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 36
+    },
+    {
+      "id": "edge_chftv6tt6",
+      "fromNodeId": "node_cflt2kvt7",
+      "toNodeId": "node_chft1mw2m",
+      "roadClass": "local",
+      "name": "八鹿街",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 48
+    },
+    {
+      "id": "edge_cjhkr0ql9",
+      "fromNodeId": "node_chft1mw2m",
+      "toNodeId": "node_cjhkt4sud",
+      "roadClass": "local",
+      "name": "八鹿街",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 26
+    },
+    {
+      "id": "edge_du0ymkwmo",
+      "fromNodeId": "node_bi6ued9s6",
+      "toNodeId": "node_du0y75kft",
+      "roadClass": "avenue",
+      "name": "市政南路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 107
+    },
+    {
+      "id": "edge_du0yuel3n",
+      "fromNodeId": "node_du0y75kft",
+      "toNodeId": "node_bi6u34t0p",
+      "roadClass": "avenue",
+      "name": "市政南路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 37
+    },
+    {
+      "id": "edge_dwvurepgv",
+      "fromNodeId": "node_du0y75kft",
+      "toNodeId": "node_dwvue03aa",
+      "roadClass": "local",
+      "name": "斜塔街",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 68
+    },
+    {
+      "id": "edge_e1u2rblyd",
+      "fromNodeId": "node_dwvue03aa",
+      "toNodeId": "node_e1u2lqe72",
+      "roadClass": "local",
+      "name": "斜塔街",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 101
+    },
+    {
+      "id": "edge_fzk5gtmcg",
+      "fromNodeId": "node_1o1rol8cg",
+      "toNodeId": "node_fzk548mf9",
+      "roadClass": "local",
+      "name": "封閉中-快樂橋",
+      "oneWay": false,
+      "speedWeight": 30,
+      "length": 105
+    },
+    {
+      "id": "edge_g8utyo2tc",
+      "fromNodeId": "node_fzk548mf9",
+      "toNodeId": "node_g8uti05oi",
+      "roadClass": "avenue",
+      "name": "快樂路",
+      "oneWay": false,
+      "speedWeight": 50,
+      "length": 134
+    }
+  ],
+  "intersections": [
+    {
+      "nodeId": "node_hns2j7ecc",
+      "x": -2022,
+      "z": 2775,
+      "roadNames": [
+        "舊城東路",
+        "舊城西路"
+      ],
+      "edgeIds": [
+        "edge_hns207yb2",
+        "edge_t7i5id5kv"
+      ]
+    },
+    {
+      "nodeId": "node_hns2bk085",
+      "x": -1933,
+      "z": 2775,
+      "roadNames": [
+        "舊城東路",
+        "苦力北路(西縱貫)"
+      ],
+      "edgeIds": [
+        "edge_hns207yb2",
+        "edge_ifzad7ao2",
+        "edge_ykkysr8v9"
+      ]
+    },
+    {
+      "nodeId": "node_ifza9yb1u",
+      "x": -1933,
+      "z": 2727,
+      "roadNames": [
+        "苦力北路(西縱貫)",
+        "斯和東路",
+        "斯和東路(西縱貫)"
+      ],
+      "edgeIds": [
+        "edge_ifzad7ao2",
+        "edge_j4g8ex8xf",
+        "edge_o1olqw2iv"
+      ]
+    },
+    {
+      "nodeId": "node_o1oltfeg5",
+      "x": -2022,
+      "z": 2727,
+      "roadNames": [
+        "斯和東路(西縱貫)",
+        "斯和西路(西縱貫)",
+        "農場街",
+        "縣聽路"
+      ],
+      "edgeIds": [
+        "edge_o1olqw2iv",
+        "edge_p5th6kndi",
+        "edge_vuj6x2zxu",
+        "edge_z7gr8kdcd"
+      ]
+    },
+    {
+      "nodeId": "node_q07its0hv",
+      "x": -2264,
+      "z": 2731,
+      "roadNames": [
+        "舊城西路",
+        "斯和西路(西縱貫)",
+        "縣聽路"
+      ],
+      "edgeIds": [
+        "edge_qkwqcxpul",
+        "edge_qmbcrk66c",
+        "edge_1m0bn1n2m"
+      ]
+    },
+    {
+      "nodeId": "node_vuj65hbz0",
+      "x": -2022,
+      "z": 2848,
+      "roadNames": [
+        "農場街",
+        "聖歌來花大道一段"
+      ],
+      "edgeIds": [
+        "edge_vuj6x2zxu",
+        "edge_x0cix1xae",
+        "edge_lq4g2fla5"
+      ]
+    },
+    {
+      "nodeId": "node_ykkywcj4r",
+      "x": -1933,
+      "z": 2808,
+      "roadNames": [
+        "苦力北路(西縱貫)",
+        "恥辱街"
+      ],
+      "edgeIds": [
+        "edge_ykkysr8v9",
+        "edge_yyc98dhs4",
+        "edge_w0s3jhemk"
+      ]
+    },
+    {
+      "nodeId": "node_1o1rol8cg",
+      "x": -1908,
+      "z": 3029,
+      "roadNames": [
+        "苦力北路(西縱貫)",
+        "苦力南路(西縱貫)",
+        "封閉中-快樂橋"
+      ],
+      "edgeIds": [
+        "edge_1o1rd3ye6",
+        "edge_29arwm2kp",
+        "edge_fzk5gtmcg"
+      ]
+    },
+    {
+      "nodeId": "node_3gk0c61sr",
+      "x": -1979,
+      "z": 3267,
+      "roadNames": [
+        "苦力南路(西縱貫)",
+        "八千代高架道路(西縱貫)"
+      ],
+      "edgeIds": [
+        "edge_3gk0v02t8",
+        "edge_44l5jhthi"
+      ]
+    },
+    {
+      "nodeId": "node_unlksn7mv",
+      "x": -1985,
+      "z": 2820,
+      "roadNames": [
+        "華安街",
+        "恥辱街"
+      ],
+      "edgeIds": [
+        "edge_unljyajcx",
+        "edge_v1bafe4n3",
+        "edge_ajrh561y6"
+      ]
+    },
+    {
+      "nodeId": "node_v1ba8m6au",
+      "x": -1985,
+      "z": 2865,
+      "roadNames": [
+        "華安街",
+        "冬瓜街"
+      ],
+      "edgeIds": [
+        "edge_v1bafe4n3",
+        "edge_qaiv0v2st",
+        "edge_r85i3f43i"
+      ]
+    },
+    {
+      "nodeId": "node_ajrhmj2f0",
+      "x": -1959,
+      "z": 2820,
+      "roadNames": [
+        "恥辱街",
+        "一般道路"
+      ],
+      "edgeIds": [
+        "edge_ajrh561y6",
+        "edge_ajrhbitqq",
+        "edge_aknyubg8f"
+      ]
+    },
+    {
+      "nodeId": "node_akny9p7n2",
+      "x": -1959,
+      "z": 2828,
+      "roadNames": [
+        "都城街",
+        "一般道路"
+      ],
+      "edgeIds": [
+        "edge_aknytf752",
+        "edge_aknykxq48",
+        "edge_aknyubg8f"
+      ]
+    },
+    {
+      "nodeId": "node_dtn35vxal",
+      "x": -1889,
+      "z": 2812,
+      "roadNames": [
+        "炸石街",
+        "鍛造街"
+      ],
+      "edgeIds": [
+        "edge_dtn3c5mm5",
+        "edge_dtn3zsylt",
+        "edge_dtn3egl4m"
+      ]
+    },
+    {
+      "nodeId": "node_mtjdyg95o",
+      "x": -1952,
+      "z": 2889,
+      "roadNames": [
+        "冬瓜街",
+        "南瓜街"
+      ],
+      "edgeIds": [
+        "edge_qhd3db4qv",
+        "edge_r6qn89zjg"
+      ]
+    },
+    {
+      "nodeId": "node_r6qn31ll2",
+      "x": -1964,
+      "z": 2889,
+      "roadNames": [
+        "南瓜街",
+        "西瓜街"
+      ],
+      "edgeIds": [
+        "edge_r6qnvomsq",
+        "edge_r6qn89zjg",
+        "edge_r85jlhguc"
+      ]
+    },
+    {
+      "nodeId": "node_r85ir12qw",
+      "x": -1964,
+      "z": 2864,
+      "roadNames": [
+        "冬瓜街",
+        "西瓜街"
+      ],
+      "edgeIds": [
+        "edge_r85i3f43i",
+        "edge_r85iiwyj3",
+        "edge_r85jlhguc"
+      ]
+    },
+    {
+      "nodeId": "node_ax84ejs81",
+      "x": -2220,
+      "z": 2644,
+      "roadNames": [
+        "市政北路",
+        "縣聽路"
+      ],
+      "edgeIds": [
+        "edge_ax836pv10",
+        "edge_zjm3fctzr",
+        "edge_1m0b3tnjs"
+      ]
+    },
+    {
+      "nodeId": "node_ax842570k",
+      "x": -2220,
+      "z": 2848,
+      "roadNames": [
+        "市政北路",
+        "聖歌來花大道三段"
+      ],
+      "edgeIds": [
+        "edge_ax836pv10",
+        "edge_9va0p68sv"
+      ]
+    },
+    {
+      "nodeId": "node_czux8r0ax",
+      "x": -2207,
+      "z": 3105,
+      "roadNames": [
+        "市政南路",
+        "後山街"
+      ],
+      "edgeIds": [
+        "edge_czux0d13n",
+        "edge_8tlze7wj3",
+        "edge_8xugw5tdn"
+      ]
+    },
+    {
+      "nodeId": "node_inm1l3j7b",
+      "x": -2010,
+      "z": 3029,
+      "roadNames": [
+        "後山街",
+        "凝喵街"
+      ],
+      "edgeIds": [
+        "edge_inm1q4ckc",
+        "edge_j33lati4w",
+        "edge_8dl41j064"
+      ]
+    },
+    {
+      "nodeId": "node_zjm3jdzck",
+      "x": -2094,
+      "z": 2641,
+      "roadNames": [
+        "縣聽路",
+        "沙海街"
+      ],
+      "edgeIds": [
+        "edge_zjm3dpff8",
+        "edge_zjm3fctzr",
+        "edge_zl9n1bsy6"
+      ]
+    },
+    {
+      "nodeId": "node_1m0bbaiee",
+      "x": -2228,
+      "z": 2661,
+      "roadNames": [
+        "縣聽路",
+        "一般道路"
+      ],
+      "edgeIds": [
+        "edge_1m0b3tnjs",
+        "edge_1m0bn1n2m",
+        "edge_1mhowenzo"
+      ]
+    },
+    {
+      "nodeId": "node_93ioeh7nj",
+      "x": -2277,
+      "z": 3169,
+      "roadNames": [
+        "後山街",
+        "聖歌來花大道三段",
+        "西海路",
+        "聖歌來花大道四段"
+      ],
+      "edgeIds": [
+        "edge_93io5gvvc",
+        "edge_ajq0vdewh",
+        "edge_asl4mg7uk",
+        "edge_bx75jwyx9"
+      ]
+    },
+    {
+      "nodeId": "node_9va03w0so",
+      "x": -2479,
+      "z": 2846,
+      "roadNames": [
+        "聖歌來花大道三段",
+        "聖歌來花大道四段"
+      ],
+      "edgeIds": [
+        "edge_9va0p68sv",
+        "edge_a9pkxjcbg"
+      ]
+    },
+    {
+      "nodeId": "node_a9pkms8z3",
+      "x": -2479,
+      "z": 3168,
+      "roadNames": [
+        "聖歌來花大道四段",
+        "聖歌來花大道三段"
+      ],
+      "edgeIds": [
+        "edge_a9pkxjcbg",
+        "edge_ajq0vdewh"
+      ]
+    },
+    {
+      "nodeId": "node_bx754vdx4",
+      "x": -2134,
+      "z": 3169,
+      "roadNames": [
+        "聖歌來花大道四段",
+        "格魯卡路"
+      ],
+      "edgeIds": [
+        "edge_bx75jwyx9",
+        "edge_bx75o1y92",
+        "edge_c3tljihoh"
+      ]
+    },
+    {
+      "nodeId": "node_byugw4pa6",
+      "x": -2134,
+      "z": 3264,
+      "roadNames": [
+        "格魯卡路",
+        "八鹿街"
+      ],
+      "edgeIds": [
+        "edge_c3tlpvaoo",
+        "edge_cb8ig3hau",
+        "edge_ccpt7pzbk"
+      ]
+    },
+    {
+      "nodeId": "node_c3tlqvonw",
+      "x": -2134,
+      "z": 3221,
+      "roadNames": [
+        "格魯卡路",
+        "費雪街"
+      ],
+      "edgeIds": [
+        "edge_c3tljihoh",
+        "edge_c3tlpvaoo",
+        "edge_c6nk1uk5b"
+      ]
+    },
+    {
+      "nodeId": "node_du0y75kft",
+      "x": -2220,
+      "z": 2885,
+      "roadNames": [
+        "市政南路",
+        "斜塔街"
+      ],
+      "edgeIds": [
+        "edge_du0ymkwmo",
+        "edge_du0yuel3n",
+        "edge_dwvurepgv"
+      ]
+    },
+    {
+      "nodeId": "node_fzk548mf9",
+      "x": -1803,
+      "z": 3030,
+      "roadNames": [
+        "封閉中-快樂橋",
+        "快樂路"
+      ],
+      "edgeIds": [
+        "edge_fzk5gtmcg",
+        "edge_g8utyo2tc"
+      ]
+    }
+  ],
+  "buildings": [
+    {
+      "id": "zone_e9m6xbg7w",
+      "type": "industrial",
+      "category": "zone",
+      "name": "鍛造機",
+      "x": -1864,
+      "z": 2769,
+      "shape": "rect",
+      "width": 46,
+      "depth": 77,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_ef8e8l41a",
+      "type": "industrial",
+      "category": "zone",
+      "name": "平滑石頭機",
+      "x": -1826,
+      "z": 2741,
+      "shape": "rect",
+      "width": 23,
+      "depth": 19,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_f9uim5o3a",
+      "type": "landmark",
+      "category": "facility",
+      "name": "大草坪",
+      "x": -1907,
+      "z": 2773,
+      "shape": "rect",
+      "width": 20,
+      "depth": 20,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_ffwa1ishd",
+      "type": "landmark",
+      "category": "facility",
+      "name": "大草坪",
+      "x": -1910,
+      "z": 2772,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_gcauz0pym",
+      "type": "landmark",
+      "category": "facility",
+      "name": "村民雕像",
+      "x": -1955,
+      "z": 2742,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_gsgmkmmjc",
+      "type": "landmark",
+      "category": "facility",
+      "name": "臣服者雕像",
+      "x": -1939,
+      "z": 2780,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_h2ushvmx6",
+      "type": "public_building",
+      "category": "zone",
+      "name": "斯和廣場",
+      "x": -1961,
+      "z": 2792,
+      "shape": "rect",
+      "width": 50,
+      "depth": 29,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_hbcctdrqy",
+      "type": "residential",
+      "category": "zone",
+      "name": "SoldHeart",
+      "x": -1965,
+      "z": 2783,
+      "shape": "rect",
+      "width": 9,
+      "depth": 8,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_hrwpli9ea",
+      "type": "landmark",
+      "category": "facility",
+      "name": "樹葉圓環",
+      "x": -1976,
+      "z": 2792,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_hw2gq4jaj",
+      "type": "landmark",
+      "category": "facility",
+      "name": "填海碑",
+      "x": -1977,
+      "z": 2786,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_idcfimkih",
+      "type": "residential",
+      "category": "zone",
+      "name": "hjmypy",
+      "x": -2005,
+      "z": 2787,
+      "shape": "rect",
+      "width": 26,
+      "depth": 20,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_iin335yk5",
+      "type": "residential",
+      "category": "zone",
+      "name": "Gameagate",
+      "x": -2005,
+      "z": 2823,
+      "shape": "rect",
+      "width": 27,
+      "depth": 45,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_o6vsp5qwt",
+      "type": "public_building",
+      "category": "zone",
+      "name": "牛圈",
+      "x": -2013,
+      "z": 2879,
+      "shape": "rect",
+      "width": 10,
+      "depth": 19,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_oze24kvq3",
+      "type": "residential",
+      "category": "zone",
+      "name": "dam07on967",
+      "x": -1983,
+      "z": 2877,
+      "shape": "rect",
+      "width": 34,
+      "depth": 19,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_rxpcjs7ba",
+      "type": "residential",
+      "category": "zone",
+      "name": ".Dapao1231",
+      "x": -1958,
+      "z": 2877,
+      "shape": "rect",
+      "width": 9,
+      "depth": 21,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_stpe4soij",
+      "type": "residential",
+      "category": "zone",
+      "name": "Tengwilliam",
+      "x": -1941,
+      "z": 2876,
+      "shape": "rect",
+      "width": 18,
+      "depth": 15,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_t2fnezoqs",
+      "type": "residential",
+      "category": "zone",
+      "name": "Rex_ROY",
+      "x": -1941,
+      "z": 2865,
+      "shape": "rect",
+      "width": 18,
+      "depth": 5,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_tax6jw0ku",
+      "type": "public_building",
+      "category": "zone",
+      "name": "置物驅",
+      "x": -1944,
+      "z": 2856,
+      "shape": "rect",
+      "width": 15,
+      "depth": 10,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_ti1e6ycqs",
+      "type": "public_building",
+      "category": "zone",
+      "name": "堆肥機",
+      "x": -1958,
+      "z": 2856,
+      "shape": "rect",
+      "width": 11,
+      "depth": 10,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_tpxmszvr8",
+      "type": "commercial",
+      "category": "zone",
+      "name": "建材市集",
+      "x": -1974,
+      "z": 2856,
+      "shape": "rect",
+      "width": 18,
+      "depth": 10,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_vcalgjd8m",
+      "type": "commercial",
+      "category": "zone",
+      "name": "夜遊雜貨創始店",
+      "x": -1906,
+      "z": 2873,
+      "shape": "rect",
+      "width": 36,
+      "depth": 21,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_vla2l83cj",
+      "type": "system_shop",
+      "category": "facility",
+      "name": "綠寶石系統商店",
+      "x": -1884,
+      "z": 2836,
+      "shape": "rect",
+      "width": 18,
+      "depth": 18,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_vxzhdi1xf",
+      "type": "residential",
+      "category": "zone",
+      "name": "qiye2143",
+      "x": -1895,
+      "z": 2837,
+      "shape": "rect",
+      "width": 52,
+      "depth": 42,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_w87rr7pac",
+      "type": "industrial",
+      "category": "zone",
+      "name": "炸石機",
+      "x": -1854,
+      "z": 2838,
+      "shape": "rect",
+      "width": 24,
+      "depth": 40,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_wd5c4t5sb",
+      "type": "industrial",
+      "category": "zone",
+      "name": "鐵軌機",
+      "x": -1815,
+      "z": 2811,
+      "shape": "rect",
+      "width": 33,
+      "depth": 35,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_zzn9s8u5d",
+      "type": "warehouse",
+      "category": "zone",
+      "name": "斯和府斯和總倉庫",
+      "x": -2010,
+      "z": 2858,
+      "shape": "rect",
+      "width": 17,
+      "depth": 18,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_0a1j9oxjr",
+      "type": "warehouse",
+      "category": "zone",
+      "name": "金庫",
+      "x": -2004,
+      "z": 2864,
+      "shape": "rect",
+      "width": 5,
+      "depth": 4,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_109zsnap3",
+      "type": "headquarters",
+      "category": "zone",
+      "name": "斯和福利中心",
+      "x": -1977,
+      "z": 2838,
+      "shape": "rect",
+      "width": 12,
+      "depth": 16,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_1l5d7tnch",
+      "type": "public_building",
+      "category": "zone",
+      "name": "小噴泉",
+      "x": -1959,
+      "z": 2842,
+      "shape": "rect",
+      "width": 17,
+      "depth": 7,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_1q1dic0fe",
+      "type": "public_building",
+      "category": "zone",
+      "name": "恥辱公園",
+      "x": -1941,
+      "z": 2838,
+      "shape": "rect",
+      "width": 18,
+      "depth": 17,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_2bcx8bjb5",
+      "type": "residential",
+      "category": "zone",
+      "name": "住宅分區",
+      "x": -1959,
+      "z": 2833,
+      "shape": "rect",
+      "width": 17,
+      "depth": 8,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_4mvixa4f0",
+      "type": "headquarters",
+      "category": "zone",
+      "name": "斯和居民公會",
+      "x": -1943,
+      "z": 2818,
+      "shape": "rect",
+      "width": 14,
+      "depth": 15,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_5km55r5i1",
+      "type": "public_building",
+      "category": "zone",
+      "name": "斯和廣場",
+      "x": -1969,
+      "z": 2813,
+      "shape": "rect",
+      "width": 33,
+      "depth": 13,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_7bohkefk4",
+      "type": "teleport_hub",
+      "category": "zone",
+      "name": "斯和星空塔",
+      "x": -1996,
+      "z": 2750,
+      "shape": "rect",
+      "width": 41,
+      "depth": 38,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_7nll5mz7x",
+      "type": "commercial",
+      "category": "zone",
+      "name": "小市集",
+      "x": -1955,
+      "z": 2750,
+      "shape": "rect",
+      "width": 35,
+      "depth": 38,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_8es1kkpxv",
+      "type": "public_building",
+      "category": "zone",
+      "name": "村民交易所",
+      "x": -2042,
+      "z": 2752,
+      "shape": "rect",
+      "width": 33,
+      "depth": 41,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_dmvgvr1zj",
+      "type": "public_building",
+      "category": "zone",
+      "name": "斯和府立美術館",
+      "x": -2037,
+      "z": 2831,
+      "shape": "rect",
+      "width": 22,
+      "depth": 29,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_e3jor0ywi",
+      "type": "public_building",
+      "category": "zone",
+      "name": "酒館",
+      "x": -2037,
+      "z": 2797,
+      "shape": "rect",
+      "width": 22,
+      "depth": 36,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_efcki88gp",
+      "type": "commercial",
+      "category": "zone",
+      "name": "QAQ0426的店",
+      "x": -2035,
+      "z": 2860,
+      "shape": "rect",
+      "width": 21,
+      "depth": 13,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_eqv18q6qb",
+      "type": "system_shop",
+      "category": "zone",
+      "name": "農產品系統商店",
+      "x": -2035,
+      "z": 2879,
+      "shape": "rect",
+      "width": 20,
+      "depth": 18,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_h37rw7x82",
+      "type": "public_building",
+      "category": "zone",
+      "name": "櫻花公園",
+      "x": -1919,
+      "z": 2913,
+      "shape": "rect",
+      "width": 16,
+      "depth": 35,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_h986av1sz",
+      "type": "residential",
+      "category": "zone",
+      "name": "Linmo829的家",
+      "x": -1942,
+      "z": 2910,
+      "shape": "rect",
+      "width": 18,
+      "depth": 33,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_jmu05y8pa",
+      "type": "public_building",
+      "category": "zone",
+      "name": "生命博物館",
+      "x": -1984,
+      "z": 2911,
+      "shape": "rect",
+      "width": 53,
+      "depth": 35,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_l8u1ntfpg",
+      "type": "system_shop",
+      "category": "zone",
+      "name": "建材/生怪物掉落系統商店與銀行",
+      "x": -1928,
+      "z": 2944,
+      "shape": "rect",
+      "width": 23,
+      "depth": 18,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_r7ud1e04j",
+      "type": "headquarters",
+      "category": "zone",
+      "name": "八鹿斯和交流處",
+      "x": -2072,
+      "z": 2870,
+      "shape": "rect",
+      "width": 39,
+      "depth": 33,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_rmzx3xiuq",
+      "type": "residential",
+      "category": "zone",
+      "name": "George",
+      "x": -2128,
+      "z": 2871,
+      "shape": "rect",
+      "width": 57,
+      "depth": 32,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_sgoerdkjz",
+      "type": "residential",
+      "category": "zone",
+      "name": "peter422",
+      "x": -2054,
+      "z": 2909,
+      "shape": "rect",
+      "width": 39,
+      "depth": 24,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_sobb9824i",
+      "type": "landmark",
+      "category": "facility",
+      "name": "抽象雕像",
+      "x": -2023,
+      "z": 2903,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_suny9zy9n",
+      "type": "residential",
+      "category": "zone",
+      "name": "Velo",
+      "x": -2109,
+      "z": 2923,
+      "shape": "rect",
+      "width": 59,
+      "depth": 48,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_v6mnw9tqu",
+      "type": "residential",
+      "category": "zone",
+      "name": "wujimjin",
+      "x": -2192,
+      "z": 2875,
+      "shape": "rect",
+      "width": 47,
+      "depth": 41,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_vd40bq63u",
+      "type": "residential",
+      "category": "zone",
+      "name": "Lew_TwT",
+      "x": -2170,
+      "z": 2811,
+      "shape": "rect",
+      "width": 45,
+      "depth": 57,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_vtc7eh36b",
+      "type": "public_building",
+      "category": "zone",
+      "name": "交通廣場",
+      "x": -2205,
+      "z": 2812,
+      "shape": "rect",
+      "width": 21,
+      "depth": 53,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_vyndj9s65",
+      "type": "public_building",
+      "category": "zone",
+      "name": "斯和公園",
+      "x": -2098,
+      "z": 2812,
+      "shape": "rect",
+      "width": 86,
+      "depth": 57,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_wfe8yqdre",
+      "type": "commercial",
+      "category": "zone",
+      "name": "斯和商場",
+      "x": -2178,
+      "z": 2741,
+      "shape": "rect",
+      "width": 41,
+      "depth": 18,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_wkt4l6lm7",
+      "type": "commercial",
+      "category": "zone",
+      "name": "斯和商場2",
+      "x": -2208,
+      "z": 2750,
+      "shape": "rect",
+      "width": 14,
+      "depth": 37,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_wrmo9nk9o",
+      "type": "headquarters",
+      "category": "zone",
+      "name": "高管處",
+      "x": -2242,
+      "z": 2753,
+      "shape": "rect",
+      "width": 32,
+      "depth": 36,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_xjg8cc7jn",
+      "type": "system_shop",
+      "category": "zone",
+      "name": "染料模板系統商店",
+      "x": -2082,
+      "z": 2745,
+      "shape": "rect",
+      "width": 31,
+      "depth": 20,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_xp8gbwcx9",
+      "type": "commercial",
+      "category": "zone",
+      "name": "久互書行斯和店",
+      "x": -2083,
+      "z": 2708,
+      "shape": "rect",
+      "width": 30,
+      "depth": 22,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_xw1lgptkd",
+      "type": "commercial",
+      "category": "zone",
+      "name": "不快活斯和店",
+      "x": -2118,
+      "z": 2709,
+      "shape": "rect",
+      "width": 33,
+      "depth": 21,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_y5ndfobgy",
+      "type": "commercial",
+      "category": "zone",
+      "name": "7-11斯和店",
+      "x": -2118,
+      "z": 2746,
+      "shape": "rect",
+      "width": 33,
+      "depth": 22,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_zzrtajza5",
+      "type": "industrial",
+      "category": "zone",
+      "name": "甘蔗機",
+      "x": -2226,
+      "z": 2513,
+      "shape": "rect",
+      "width": 111,
+      "depth": 118,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_094yfxe31",
+      "type": "residential",
+      "category": "zone",
+      "name": "Liaohuli",
+      "x": -2045,
+      "z": 2619,
+      "shape": "rect",
+      "width": 43,
+      "depth": 28,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_0lgi58zm5",
+      "type": "city_hall",
+      "category": "zone",
+      "name": "斯和府斯和宮",
+      "x": -2177,
+      "z": 2683,
+      "shape": "rect",
+      "width": 76,
+      "depth": 69,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_0v0azaz3k",
+      "type": "residential",
+      "category": "zone",
+      "name": "QAQ0426",
+      "x": -2232,
+      "z": 2704,
+      "shape": "rect",
+      "width": 15,
+      "depth": 42,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_15u3f754r",
+      "type": "headquarters",
+      "category": "zone",
+      "name": "斯和公路局",
+      "x": -2267,
+      "z": 2703,
+      "shape": "rect",
+      "width": 17,
+      "depth": 21,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_1y04y9031",
+      "type": "landmark",
+      "category": "facility",
+      "name": "教堂",
+      "x": -2264,
+      "z": 2638,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_42fae5s9r",
+      "type": "landmark",
+      "category": "facility",
+      "name": "建造者雕像",
+      "x": -2257,
+      "z": 2671,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_4tu4chnem",
+      "type": "commercial",
+      "category": "zone",
+      "name": "餅乾的路邊小販",
+      "x": -2273,
+      "z": 2742,
+      "shape": "rect",
+      "width": 10,
+      "depth": 14,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_51dh10u4l",
+      "type": "landmark",
+      "category": "facility",
+      "name": "斯和斜塔",
+      "x": -2287,
+      "z": 2761,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_5valwi8lt",
+      "type": "port",
+      "category": "zone",
+      "name": "斯和港",
+      "x": -1921,
+      "z": 2701,
+      "shape": "rect",
+      "width": 193,
+      "depth": 39,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_65h956upn",
+      "type": "public_building",
+      "category": "zone",
+      "name": "斯和車站",
+      "x": -1976,
+      "z": 2700,
+      "shape": "rect",
+      "width": 53,
+      "depth": 32,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_694tb2dmz",
+      "type": "public_building",
+      "category": "zone",
+      "name": "斯和轉運站",
+      "x": -1870,
+      "z": 2700,
+      "shape": "rect",
+      "width": 52,
+      "depth": 32,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_6ltqqmrpl",
+      "type": "landmark",
+      "category": "facility",
+      "name": "斯和海塔",
+      "x": -2001,
+      "z": 2662,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_czswt0n12",
+      "type": "residential",
+      "category": "zone",
+      "name": "Yamre",
+      "x": -2103,
+      "z": 3243,
+      "shape": "rect",
+      "width": 49,
+      "depth": 30,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_dcxky4p8j",
+      "type": "residential",
+      "category": "zone",
+      "name": "住宅分區",
+      "x": -2176,
+      "z": 2925,
+      "shape": "rect",
+      "width": 19,
+      "depth": 25,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_dkegjeh2s",
+      "type": "headquarters",
+      "category": "zone",
+      "name": "夜遊雜貨總部",
+      "x": -2202,
+      "z": 2934,
+      "shape": "rect",
+      "width": 25,
+      "depth": 42,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_ewxt1408b",
+      "type": "residential",
+      "category": "zone",
+      "name": "Derek",
+      "x": -2157,
+      "z": 3241,
+      "shape": "rect",
+      "width": 31,
+      "depth": 35,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_f4g97ijny",
+      "type": "commercial",
+      "category": "zone",
+      "name": "不快活斯和旗艦店",
+      "x": -2126,
+      "z": 3287,
+      "shape": "rect",
+      "width": 84,
+      "depth": 32,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_fjobch4nr",
+      "type": "landmark",
+      "category": "facility",
+      "name": "黃金公路",
+      "x": -1986,
+      "z": 3202,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_fnyi9vpeg",
+      "type": "landmark",
+      "category": "facility",
+      "name": "觀海海堤",
+      "x": -1928,
+      "z": 3160,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_gfcqa9mem",
+      "type": "residential",
+      "category": "zone",
+      "name": "mememan",
+      "x": -1754,
+      "z": 3066,
+      "shape": "rect",
+      "width": 80,
+      "depth": 72,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_gjai0l77l",
+      "type": "residential",
+      "category": "zone",
+      "name": "dreamxd",
+      "x": -1751,
+      "z": 3137,
+      "shape": "rect",
+      "width": 79,
+      "depth": 48,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_gpuc4qc7f",
+      "type": "landmark",
+      "category": "facility",
+      "name": "斯和地獄門",
+      "x": -1804,
+      "z": 3172,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_gvz6ato9g",
+      "type": "public_building",
+      "category": "zone",
+      "name": "生態園區",
+      "x": -1779,
+      "z": 3215,
+      "shape": "rect",
+      "width": 147,
+      "depth": 75,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "bldg_h0ibdx5x8",
+      "type": "landmark",
+      "category": "facility",
+      "name": "快樂島",
+      "x": -1804,
+      "z": 3063,
+      "shape": "point",
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_iicai7feg",
+      "type": "industrial",
+      "category": "zone",
+      "name": "羊毛機",
+      "x": -2067,
+      "z": 2816,
+      "shape": "rect",
+      "width": 12,
+      "depth": 20,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_imn6rjcak",
+      "type": "industrial",
+      "category": "zone",
+      "name": "蜂巢機",
+      "x": -2114,
+      "z": 2824,
+      "shape": "rect",
+      "width": 24,
+      "depth": 10,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_iqajaxqr8",
+      "type": "industrial",
+      "category": "zone",
+      "name": "竹子機",
+      "x": -2115,
+      "z": 2801,
+      "shape": "rect",
+      "width": 18,
+      "depth": 15,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_itub2g36u",
+      "type": "industrial",
+      "category": "zone",
+      "name": "南瓜機",
+      "x": -2085,
+      "z": 2798,
+      "shape": "rect",
+      "width": 17,
+      "depth": 8,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_j2tvm2ur4",
+      "type": "industrial",
+      "category": "zone",
+      "name": "造紙機",
+      "x": -1988,
+      "z": 2825,
+      "shape": "rect",
+      "width": 4,
+      "depth": 6,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_jdhnfqd4s",
+      "type": "industrial",
+      "category": "zone",
+      "name": "新羊毛機",
+      "x": -2087,
+      "z": 2961,
+      "shape": "rect",
+      "width": 53,
+      "depth": 18,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_jj5f7vkxe",
+      "type": "industrial",
+      "category": "zone",
+      "name": "雞蛋機",
+      "x": -2127,
+      "z": 2961,
+      "shape": "rect",
+      "width": 14,
+      "depth": 19,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_jomrfipw0",
+      "type": "industrial",
+      "category": "zone",
+      "name": "牛奶機",
+      "x": -2042,
+      "z": 2960,
+      "shape": "rect",
+      "width": 19,
+      "depth": 16,
+      "rotation": 0,
+      "notes": ""
+    },
+    {
+      "id": "zone_keornda2b",
+      "type": "arena",
+      "category": "zone",
+      "name": "斯和競技場",
+      "x": -2640,
+      "z": 2942,
+      "shape": "rect",
+      "width": 256,
+      "depth": 208,
+      "rotation": 0,
+      "notes": ""
+    }
+  ],
+  "districts": [],
+  "metroStations": [],
+  "metroEdges": []
+}
