@@ -1,31 +1,29 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Check,
   Layers,
   LocateFixed,
   Minus,
-  Moon,
   Plus,
-  RotateCcw,
   Settings,
-  Sun,
-  Upload,
 } from 'lucide-react';
 import { BUILDING_STYLES, ROAD_STYLES } from '../constants/mapStyles';
 import { LayerVisibility, MapData } from '../types/map';
+import { AppSettings, SettingsContent } from './SettingsModal';
 
 interface MapControlsProps {
   mapData: MapData;
   layers: LayerVisibility;
   onLayersChange: (layers: LayerVisibility) => void;
-  isDark: boolean;
-  onToggleDark: () => void;
+  settings: AppSettings;
+  onChangeSettings: (next: AppSettings) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFitMap: () => void;
   onImportJson: (data: MapData) => void;
   onImportError: (msg: string) => void;
   onResetDefaultMap: () => void;
+  onBackToHome: () => void;
   importMessage: { type: 'success' | 'error'; text: string } | null;
 }
 
@@ -33,18 +31,18 @@ export const MapControls: React.FC<MapControlsProps> = ({
   mapData,
   layers,
   onLayersChange,
-  isDark,
-  onToggleDark,
+  settings,
+  onChangeSettings,
   onZoomIn,
   onZoomOut,
   onFitMap,
   onImportJson,
   onImportError,
   onResetDefaultMap,
+  onBackToHome,
   importMessage,
 }) => {
   const [openMenu, setOpenMenu] = useState<'layers' | 'settings' | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const toggleBuildingType = (type: string) => {
     onLayersChange({
@@ -82,37 +80,6 @@ export const MapControls: React.FC<MapControlsProps> = ({
     onLayersChange({ ...layers, buildingTypes: next });
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) {
-          throw new Error('JSON 缺少 nodes 或 edges 欄位');
-        }
-        onImportJson({
-          metadata: parsed.metadata ?? { mapName: file.name.replace(/\.json$/i, '') },
-          nodes: parsed.nodes,
-          edges: parsed.edges,
-          intersections: parsed.intersections ?? [],
-          buildings: Array.isArray(parsed.buildings) ? parsed.buildings : [],
-          districts: Array.isArray(parsed.districts) ? parsed.districts : [],
-          metroStations: Array.isArray(parsed.metroStations) ? parsed.metroStations : [],
-          metroEdges: Array.isArray(parsed.metroEdges) ? parsed.metroEdges : [],
-        });
-        setOpenMenu(null);
-      } catch (err) {
-        onImportError(
-          `匯入失敗：${err instanceof Error ? err.message : '無效的 JSON 檔案'}`
-        );
-      }
-    };
-    reader.readAsText(file, 'utf-8');
-    e.target.value = '';
-  };
-
   return (
     <>
       {/* Top-Right Floating Controls */}
@@ -132,17 +99,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
             <span className="hidden sm:inline">圖層</span>
           </button>
 
-          {/* Theme Switch */}
-          <button
-            type="button"
-            onClick={onToggleDark}
-            className="h-10 w-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            title={isDark ? '切換日間淺色地圖' : '切換夜間深色地圖'}
-          >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-          </button>
-
-          {/* Settings / Import JSON Button */}
+          {/* Settings Button */}
           <button
             type="button"
             onClick={() => setOpenMenu(openMenu === 'settings' ? null : 'settings')}
@@ -151,7 +108,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100'
                 : 'bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
-            title="地圖設定與匯入 JSON"
+            title="設定"
           >
             <Settings className="w-4 h-4" />
             <span className="hidden md:inline">設定</span>
@@ -284,50 +241,22 @@ export const MapControls: React.FC<MapControlsProps> = ({
           </div>
         )}
 
-        {/* Settings & JSON Import Popover */}
+        {/* Settings Popover */}
         {openMenu === 'settings' && (
-          <div className="w-76 max-w-[calc(100vw-2rem)] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-4">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              地圖資料庫設定
+          <div className="w-80 max-w-[calc(100vw-2rem)] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-4 max-h-[calc(100vh-6rem)] overflow-y-auto custom-scrollbar">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">
+              設定
             </h3>
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              <div>目前載入：{mapData.metadata.mapName || '未命名地圖'}</div>
-              <div className="mt-0.5 font-mono-num">
-                節點 {mapData.nodes.length} · 道路 {mapData.edges.length} · 建築{' '}
-                {mapData.buildings.length}
-              </div>
-            </div>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleFileChange}
-              className="hidden"
+            <SettingsContent
+              settings={settings}
+              onChangeSettings={onChangeSettings}
+              mapData={mapData}
+              onImportJson={onImportJson}
+              onImportError={onImportError}
+              onResetDefaultMap={onResetDefaultMap}
+              onBackToHome={onBackToHome}
+              onAfterAction={() => setOpenMenu(null)}
             />
-
-            <div className="mt-3.5 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>重新匯入 JSON</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onResetDefaultMap();
-                  setOpenMenu(null);
-                }}
-                className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>恢復預設地圖資料</span>
-              </button>
-            </div>
           </div>
         )}
 

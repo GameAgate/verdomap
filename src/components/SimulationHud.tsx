@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Anchor,
   ArrowUp,
   CornerUpLeft,
   CornerUpRight,
@@ -11,15 +12,18 @@ import {
   RotateCw,
   Sparkles,
   Square,
+  Wind,
 } from 'lucide-react';
 import { RouteResult, RouteStep } from '../types/map';
+import { ActiveRoadSign } from '../utils/roadSigns';
 import { SimulationFrame } from '../utils/simulation';
 
 interface SimulationHudProps {
   route: RouteResult;
   frame: SimulationFrame;
+  roadSign?: ActiveRoadSign | null;
   isPlaying: boolean;
-  speedMultiplier: 1 | 2 | 4;
+  speedMultiplier: 0.5 | 1 | 2 | 4;
   followCamera: boolean;
   onTogglePlay: () => void;
   onRestart: () => void;
@@ -40,6 +44,8 @@ function formatRemainingDuration(seconds: number): string {
 function renderTurnIcon(step?: RouteStep) {
   if (!step) return <ArrowUp className="w-6 h-6" />;
   if (step.kind === 'teleport') return <Sparkles className="w-6 h-6" />;
+  if (step.kind === 'ferry') return <Anchor className="w-6 h-6" />;
+  if (step.kind === 'fly') return <Wind className="w-6 h-6" />;
   const t = step.turnLabel;
   if (t === '抵達') return <Flag className="w-6 h-6" />;
   if (t === '迴轉') return <RotateCw className="w-6 h-6" />;
@@ -51,6 +57,7 @@ function renderTurnIcon(step?: RouteStep) {
 export const SimulationHud: React.FC<SimulationHudProps> = ({
   route,
   frame,
+  roadSign,
   isPlaying,
   speedMultiplier,
   followCamera,
@@ -69,8 +76,8 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
 
   return (
     <>
-      {/* Top Maneuver Banner (Google Maps Navigation green header) */}
-      <div className="pointer-events-none fixed inset-x-0 top-16 sm:top-4 sm:left-[420px] sm:right-40 z-20 flex justify-center px-3">
+      {/* Top Maneuver Banner + Road Sign Auxiliary Display */}
+      <div className="pointer-events-none fixed inset-x-0 top-16 sm:top-4 sm:left-[420px] sm:right-40 z-20 flex flex-col items-center gap-2 px-3">
         <div className="pointer-events-auto w-full max-w-md rounded-xl bg-emerald-700 dark:bg-emerald-800 text-white shadow-xl border border-emerald-600/60 overflow-hidden">
           <div className="px-4 py-3 flex items-center gap-3.5">
             <div className="w-11 h-11 rounded-lg bg-emerald-800/80 dark:bg-emerald-900/80 flex items-center justify-center shrink-0">
@@ -105,6 +112,73 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
             </div>
           )}
         </div>
+
+        {/* Highway Exit Overhead Sign (Green) */}
+        {!frame.finished && roadSign?.mode === 'highway' && roadSign.highway && (
+          <div className="pointer-events-auto w-full max-w-md rounded-lg bg-emerald-900 dark:bg-emerald-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
+            <div className="px-3.5 py-1.5 bg-emerald-950/55 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] font-medium text-emerald-100">
+              <span className="truncate">{roadSign.highway.highwayName}</span>
+              <span className="shrink-0">出口預告路牌</span>
+            </div>
+            <div className="px-3.5 py-2.5 flex flex-col gap-1.5">
+              {roadSign.highway.nextExit && (
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-baseline gap-2 min-w-0">
+                    <span className="text-[11px] text-emerald-200 shrink-0">下一出口</span>
+                    <span className="text-sm sm:text-base font-bold text-white truncate">
+                      {roadSign.highway.nextExit.name}
+                    </span>
+                  </div>
+                  {(roadSign.highway.nextExit.isPlannedExit ||
+                    roadSign.highway.nextExit.isSystemInterchange) && (
+                    <span className="text-[11px] font-semibold text-amber-300 shrink-0">
+                      {roadSign.highway.nextExit.isPlannedExit ? '預定駛出' : '系統轉接'}
+                    </span>
+                  )}
+                </div>
+              )}
+              {roadSign.highway.nextNextExit && (
+                <div className="pt-1 border-t border-white/15 flex items-baseline justify-between gap-2">
+                  <div className="flex items-baseline gap-2 min-w-0">
+                    <span className="text-[11px] text-emerald-200/85 shrink-0">下下出口</span>
+                    <span className="text-xs sm:text-sm font-semibold text-emerald-50 truncate">
+                      {roadSign.highway.nextNextExit.name}
+                    </span>
+                  </div>
+                  {(roadSign.highway.nextNextExit.isPlannedExit ||
+                    roadSign.highway.nextNextExit.isSystemInterchange) && (
+                    <span className="text-[11px] font-medium text-amber-200 shrink-0">
+                      {roadSign.highway.nextNextExit.isPlannedExit ? '預定駛出' : '系統轉接'}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Surface Road Intersection Sign (Blue) */}
+        {!frame.finished && roadSign?.mode === 'intersection' && roadSign.intersection && (
+          <div className="pointer-events-auto w-full max-w-md rounded-lg bg-blue-800 dark:bg-blue-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
+            <div className="px-3.5 py-1.5 bg-blue-900/60 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] text-blue-100">
+              <span className="truncate">行駛：{roadSign.intersection.currentRoadName}</span>
+              <span className="shrink-0">路口路牌</span>
+            </div>
+            <div className="px-3.5 py-2.5">
+              <div className="flex items-baseline gap-2">
+                <span className="text-[11px] text-blue-200 shrink-0">交叉路口</span>
+                <span className="text-sm font-bold text-white truncate">
+                  {roadSign.intersection.crossRoadNames.join(' · ')}
+                </span>
+              </div>
+              {roadSign.intersection.upcomingTurnLabel && roadSign.intersection.nextRoadName && (
+                <div className="mt-1 text-[11px] text-amber-200 truncate">
+                  即將 {roadSign.intersection.upcomingTurnLabel} → {roadSign.intersection.nextRoadName}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom Playback Dock */}

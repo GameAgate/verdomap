@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Anchor,
   ArrowUpDown,
+  Ban,
+  Check,
   ChevronDown,
   ChevronUp,
   Crosshair,
@@ -11,6 +14,7 @@ import {
   Search,
   Sparkles,
   Square,
+  Wind,
   X,
 } from 'lucide-react';
 import { getBuildingStyle, getRoadStyle } from '../constants/mapStyles';
@@ -21,6 +25,7 @@ import {
   Point2D,
   RoutePreference,
   RouteResult,
+  VehicleId,
 } from '../types/map';
 import { findDistrictForPoint } from '../utils/geometry';
 
@@ -40,6 +45,10 @@ interface SearchSidebarProps {
   onSwapLocations: () => void;
   preference: RoutePreference;
   onPreferenceChange: (pref: RoutePreference) => void;
+  vehicles: VehicleId[];
+  onVehiclesChange: (vehicles: VehicleId[]) => void;
+  avoidClosedRoads: boolean;
+  onAvoidClosedRoadsChange: (avoid: boolean) => void;
   route: RouteResult | null;
   pickMode: 'origin' | 'destination' | null;
   onStartPickMode: (target: 'origin' | 'destination' | null) => void;
@@ -86,6 +95,10 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   onSwapLocations,
   preference,
   onPreferenceChange,
+  vehicles,
+  onVehiclesChange,
+  avoidClosedRoads,
+  onAvoidClosedRoadsChange,
   route,
   pickMode,
   onStartPickMode,
@@ -97,6 +110,31 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   onStartSimulation,
   onStopSimulation,
 }) => {
+  const isFlyMode = vehicles.includes('shiwa_fly');
+
+  const handleToggleVehicle = (id: VehicleId) => {
+    if (id === 'shiwa_fly') {
+      if (isFlyMode) {
+        onVehiclesChange(['pedestrian']);
+      } else {
+        onVehiclesChange(['shiwa_fly']);
+      }
+      return;
+    }
+    if (isFlyMode) {
+      onVehiclesChange(id === 'pedestrian' ? ['pedestrian'] : ['pedestrian', id]);
+      return;
+    }
+    if (id === 'pedestrian') {
+      // 行人必選
+      return;
+    }
+    if (vehicles.includes(id)) {
+      onVehiclesChange(vehicles.filter((v) => v !== id));
+    } else {
+      onVehiclesChange([...vehicles, id]);
+    }
+  };
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(true);
@@ -480,7 +518,11 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
             </div>
 
             {/* Route Preference Tabs */}
-            <div className="mt-2.5 grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            <div
+              className={`mt-2.5 grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 ${
+                isFlyMode ? 'opacity-50 pointer-events-none' : ''
+              }`}
+            >
               {(
                 [
                   { id: 'fastest', label: '最快路徑' },
@@ -501,6 +543,118 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                   {tab.label}
                 </button>
               ))}
+            </div>
+
+            {/* Vehicle Selection (Multi-select + Exclusive Fly Mode) */}
+            <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1.5">
+                <span className="font-medium text-slate-700 dark:text-slate-300">載具選擇（複選）</span>
+                <span>僅冰船可走高速公路</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { id: 'pedestrian', label: '行人', note: '必選・禁高速' },
+                    { id: 'ice_boat', label: '冰船', note: '僅高速公路' },
+                    { id: 'horse', label: '馬匹', note: '禁高速公路' },
+                    { id: 'pig', label: '豬隻', note: '禁高速公路' },
+                    { id: 'boat', label: '船隻', note: '對渡：費雪↔天童、斯和↔青野', span2: true },
+                  ] as { id: VehicleId; label: string; note: string; span2?: boolean }[]
+                ).map((v) => {
+                  const checked = vehicles.includes(v.id);
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => handleToggleVehicle(v.id)}
+                      className={`${v.span2 ? 'col-span-2' : ''} flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+                        checked
+                          ? v.id === 'ice_boat'
+                            ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200'
+                            : v.id === 'boat'
+                            ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-950/50 text-cyan-800 dark:text-cyan-200'
+                            : 'border-blue-500/80 bg-blue-50/70 dark:bg-blue-950/35 text-slate-900 dark:text-slate-100'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <span
+                          className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                            checked
+                              ? v.id === 'boat'
+                                ? 'bg-cyan-600 border-cyan-600 text-white'
+                                : 'bg-blue-600 border-blue-600 text-white'
+                              : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+                          }`}
+                        >
+                          {checked && <Check className="w-2.5 h-2.5" />}
+                        </span>
+                        <span className="font-medium truncate">{v.label}</span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 dark:text-slate-400 shrink-0">
+                        {v.note}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleToggleVehicle('shiwa_fly')}
+                className={`mt-1.5 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                  isFlyMode
+                    ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full flex items-center justify-center border shrink-0 ${
+                      isFlyMode
+                        ? 'bg-sky-500 border-sky-500 text-white'
+                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    {isFlyMode && <Wind className="w-2.5 h-2.5" />}
+                  </span>
+                  <span className="font-medium">斯和人能飛</span>
+                </div>
+                <span className="text-[10px] text-slate-400 dark:text-slate-400">
+                  單選・忽略道路直飛
+                </span>
+              </button>
+
+              {/* Road Avoidance Toggle */}
+              <button
+                type="button"
+                onClick={() => onAvoidClosedRoadsChange(!avoidClosedRoads)}
+                disabled={isFlyMode}
+                className={`mt-1.5 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                  isFlyMode ? 'opacity-50 pointer-events-none' : ''
+                } ${
+                  avoidClosedRoads
+                    ? 'border-rose-500 bg-rose-50 dark:bg-rose-950/45 text-rose-800 dark:text-rose-200'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
+                      avoidClosedRoads
+                        ? 'bg-rose-600 border-rose-600 text-white'
+                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    {avoidClosedRoads && <Check className="w-2.5 h-2.5" />}
+                  </span>
+                  <Ban className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                  <span className="font-medium">不走封閉路段</span>
+                </div>
+                <span className="text-[10px] text-slate-400 dark:text-slate-400">
+                  強制繞開施工封閉道路
+                </span>
+              </button>
             </div>
           </div>
 
@@ -719,6 +873,14 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                             </span>
                           </>
                         )}
+                        {route.usedFerry && (
+                          <>
+                            <span>·</span>
+                            <span className="text-cyan-700 dark:text-cyan-400 font-medium">
+                              含港口對渡 {route.ferryCount} 次
+                            </span>
+                          </>
+                        )}
                       </div>
 
                       {route.notice && (
@@ -775,6 +937,10 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                                   ? 'bg-blue-600 text-white'
                                   : step.kind === 'teleport'
                                   ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300'
+                                  : step.kind === 'ferry'
+                                  ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-300'
+                                  : step.kind === 'fly'
+                                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300'
                                   : step.kind === 'walk'
                                   ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                                   : 'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
@@ -782,6 +948,10 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                             >
                               {step.kind === 'teleport' ? (
                                 <Sparkles className="w-3.5 h-3.5" />
+                              ) : step.kind === 'ferry' ? (
+                                <Anchor className="w-3.5 h-3.5" />
+                              ) : step.kind === 'fly' ? (
+                                <Wind className="w-3.5 h-3.5" />
                               ) : (
                                 index + 1
                               )}

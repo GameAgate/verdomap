@@ -268,6 +268,37 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       });
     }
 
+    // 3.5. Region & City Labels from JSON (`labels`)
+    if (layers.showDistricts && mapData.labels && mapData.labels.length > 0) {
+      for (const lbl of mapData.labels) {
+        const isLarge = lbl.tier === 'large';
+        if (!isLarge && camera.zoom < 0.16) continue;
+        const cx = toScreenX(lbl.x);
+        const cy = toScreenY(lbl.z);
+        if (cx < -160 || cx > width + 160 || cy < -80 || cy > height + 80) continue;
+
+        ctx.save();
+        const fontSize = isLarge
+          ? Math.max(15, Math.min(26, 20 * Math.pow(camera.zoom, 0.3)))
+          : Math.max(12, Math.min(18, 14 * Math.pow(camera.zoom, 0.25)));
+        ctx.font = `${isLarge ? '800' : '700'} ${fontSize}px "Plus Jakarta Sans", "Noto Sans TC", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = isLarge ? 4 : 3.5;
+        ctx.strokeStyle = isDark ? 'rgba(11, 18, 32, 0.72)' : 'rgba(238, 242, 246, 0.85)';
+        ctx.strokeText(lbl.name, cx, cy);
+        ctx.fillStyle = isLarge
+          ? isDark
+            ? 'rgba(226, 232, 240, 0.48)'
+            : 'rgba(30, 41, 59, 0.45)'
+          : isDark
+          ? 'rgba(203, 213, 225, 0.56)'
+          : 'rgba(51, 65, 85, 0.56)';
+        ctx.fillText(lbl.name, cx, cy);
+        ctx.restore();
+      }
+    }
+
     // 4. Rectangular Building Zones
     for (const b of sortedRectBuildings) {
       if (layers.buildingTypes[b.type] === false) continue;
@@ -511,15 +542,90 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('✦ 傳送', labelX, labelY);
+        } else if (seg.kind === 'ferry') {
+          const mutedColor = isDark ? '#475569' : '#94A3B8';
+          const mainColor = isPastSegment ? mutedColor : '#0891B2';
+          const borderColor = isDark ? '#0F172A' : '#FFFFFF';
+
+          ctx.strokeStyle = borderColor;
+          ctx.lineWidth = 8.5;
+          ctx.setLineDash([12, 7]);
+          ctx.beginPath();
+          ctx.moveTo(sx1, sy1);
+          ctx.lineTo(sx2, sy2);
+          ctx.stroke();
+
+          ctx.strokeStyle = mainColor;
+          ctx.lineWidth = 4.8;
+          ctx.beginPath();
+          ctx.moveTo(sx1, sy1);
+          ctx.lineTo(sx2, sy2);
+          ctx.stroke();
+
+          if (isActiveSegment && simFrame) {
+            ctx.strokeStyle = mutedColor;
+            ctx.lineWidth = 4.8;
+            ctx.beginPath();
+            ctx.moveTo(sx1, sy1);
+            ctx.lineTo(toScreenX(simFrame.position.x), toScreenY(simFrame.position.z));
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+
+          if (!isPastSegment) {
+            const segScreenLen = Math.hypot(sx2 - sx1, sy2 - sy1);
+            if (segScreenLen >= 28) {
+              const angle = Math.atan2(sy2 - sy1, sx2 - sx1);
+              const count = Math.min(4, Math.max(1, Math.floor(segScreenLen / 80)));
+              for (let c = 1; c <= count; c++) {
+                const t = c / (count + 1);
+                if (isActiveSegment && simFrame && t < simFrame.activeSegmentT) continue;
+                const ax = sx1 + (sx2 - sx1) * t;
+                const ay = sy1 + (sy2 - sy1) * t;
+                ctx.save();
+                ctx.translate(ax, ay);
+                ctx.rotate(angle);
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-4, -3.5);
+                ctx.lineTo(2.5, 0);
+                ctx.lineTo(-4, 3.5);
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+            // Midpoint ferry badge
+            const midX = (sx1 + sx2) / 2;
+            const midY = (sy1 + sy2) / 2;
+            ctx.fillStyle = '#0E7490';
+            ctx.beginPath();
+            ctx.roundRect(midX - 24, midY - 10, 48, 20, 6);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '600 11px "Noto Sans TC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('⚓ 對渡', midX, midY);
+          }
         } else {
-          // Road or Metro
-          const baseMainColor = seg.kind === 'metro' ? '#10B981' : '#1A73E8';
+          // Road, Metro, or Direct Flight ('fly')
+          const baseMainColor =
+            seg.kind === 'metro'
+              ? '#10B981'
+              : seg.kind === 'fly'
+              ? '#0EA5E9'
+              : '#1A73E8';
           const mutedColor = isDark ? '#475569' : '#94A3B8';
           const mainColor = isPastSegment ? mutedColor : baseMainColor;
           const borderColor = isDark ? '#0F172A' : '#FFFFFF';
 
+          if (seg.kind === 'fly') {
+            ctx.setLineDash([12, 7]);
+          }
+
           ctx.strokeStyle = borderColor;
-          ctx.lineWidth = 10;
+          ctx.lineWidth = seg.kind === 'fly' ? 9 : 10;
           ctx.beginPath();
           seg.points.forEach((pt, idx) => {
             const px = toScreenX(pt.x);
@@ -530,7 +636,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.stroke();
 
           ctx.strokeStyle = mainColor;
-          ctx.lineWidth = 6;
+          ctx.lineWidth = seg.kind === 'fly' ? 5.5 : 6;
           ctx.beginPath();
           seg.points.forEach((pt, idx) => {
             const px = toScreenX(pt.x);
@@ -543,12 +649,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           // Overlay muted traveled prefix on active segment
           if (isActiveSegment && simFrame) {
             ctx.strokeStyle = mutedColor;
-            ctx.lineWidth = 6;
+            ctx.lineWidth = seg.kind === 'fly' ? 5.5 : 6;
             ctx.beginPath();
             ctx.moveTo(sx1, sy1);
             ctx.lineTo(toScreenX(simFrame.position.x), toScreenY(simFrame.position.z));
             ctx.stroke();
           }
+          ctx.setLineDash([]);
 
           // Direction chevron arrow along long segments
           if (!isPastSegment) {
@@ -803,7 +910,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.fill();
         ctx.stroke();
 
-        const icText = `${n.interchangeName}交流道`;
+        const icText = /(交流道|系統|端|出口)$/.test(n.interchangeName)
+          ? n.interchangeName
+          : `${n.interchangeName}交流道`;
         ctx.font = '600 11px "Noto Sans TC", sans-serif';
         const textW = ctx.measureText(icText).width;
         const icBox: LabelBox = {
@@ -949,6 +1058,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     layers,
     mapData.buildings,
     mapData.districts,
+    mapData.labels,
     mapData.metroEdges,
     mapData.metroStations,
     mapData.nodes,

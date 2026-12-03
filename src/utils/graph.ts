@@ -7,6 +7,12 @@ export interface GraphNode {
   x: number;
   z: number;
   isVirtual?: boolean;
+  isInterchange?: boolean;
+  interchangeName?: string;
+}
+
+export function isGradeSeparatedRoadClass(roadClass: RoadClass): boolean {
+  return roadClass === 'highway' || roadClass === 'expressway';
 }
 
 export interface GraphEdge {
@@ -19,6 +25,7 @@ export interface GraphEdge {
   speedWeight: number;
   oneWay: boolean;
   isConnector?: boolean;
+  isInterchangeRamp?: boolean;
 }
 
 export interface RoadGraph {
@@ -38,6 +45,12 @@ interface RawSplit {
   nodeId: string;
 }
 
+function formatRampName(interchangeName?: string): string {
+  if (!interchangeName) return '交流道匝道';
+  if (/(交流道|系統|端|出口)$/.test(interchangeName)) return `${interchangeName}匝道`;
+  return `${interchangeName}交流道匝道`;
+}
+
 export function buildRoadGraph(mapData: MapData): RoadGraph {
   const coordKey = (x: number, z: number) => `${Math.round(x * 10) / 10},${Math.round(z * 10) / 10}`;
 
@@ -45,20 +58,42 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
   const idToCanonical = new Map<string, string>();
   const coordToCanonical = new Map<string, string>();
   const nodes = new Map<string, GraphNode>();
+  const gradeSeparatedSpecs = new Map<string, Set<string>>();
 
   for (const n of mapData.nodes) {
     const key = coordKey(n.x, n.z);
     const existing = coordToCanonical.get(key);
+    const canonId = existing ?? n.id;
+
     if (existing) {
       idToCanonical.set(n.id, existing);
+      const canonNode = nodes.get(existing);
+      if (canonNode && n.isInterchange) {
+        canonNode.isInterchange = true;
+        if (n.interchangeName) canonNode.interchangeName = n.interchangeName;
+      }
     } else {
       coordToCanonical.set(key, n.id);
       idToCanonical.set(n.id, n.id);
-      nodes.set(n.id, { id: n.id, x: n.x, z: n.z });
+      nodes.set(n.id, {
+        id: n.id,
+        x: n.x,
+        z: n.z,
+        isInterchange: n.isInterchange,
+        interchangeName: n.interchangeName,
+      });
+    }
+
+    if (n.crossingType === 'grade_separated') {
+      const set = gradeSeparatedSpecs.get(canonId) ?? new Set<string>();
+      if (n.overpassEdgeIds) {
+        for (const eid of n.overpassEdgeIds) set.add(eid);
+      }
+      gradeSeparatedSpecs.set(canonId, set);
     }
   }
 
-  // Deduplicate exact edge segments
+  // Build clean edges
   interface CleanEdge extends MapEdge {
     fromCanon: string;
     toCanon: string;
@@ -76,13 +111,82 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
     });
   }
 
+  // 1b. Split grade_separated nodes into non-connecting upper vs lower nodes so overpasses/underpasses cannot turn onto crossed roads
+  let sepSeq = 0;
+  for (const [canonId, overpassIds] of gradeSeparatedSpecs.entries()) {
+    const baseNode = nodes.get(canonId);
+    if (!baseNode) continue;
+
+    const incidentIndices: number[] = [];
+    for (let i = 0; i < cleanEdges.length; i++) {
+      const ce = cleanEdges[i];
+      if (ce.fromCanon === canonId || ce.toCanon === canonId) {
+        incidentIndices.push(i);
+      }
+    }
+    if (incidentIndices.length < 2) continue;
+
+    let upperIndices: number[] = [];
+    let lowerIndices: number[] = [];
+
+    if (overpassIds.size > 0) {
+      for (const idx of incidentIndices) {
+        if (overpassIds.has(cleanEdges[idx].id)) upperIndices.push(idx);
+        else lowerIndices.push(idx);
+      }
+    } else {
+      const gsEdges = incidentIndices.filter((idx) => isGradeSeparatedRoadClass(cleanEdges[idx].roadClass));
+      const surfEdges = incidentIndices.filter((idx) => !isGradeSeparatedRoadClass(cleanEdges[idx].roadClass));
+      if (gsEdges.length > 0 && surfEdges.length > 0) {
+        upperIndices = gsEdges;
+        lowerIndices = surfEdges;
+      } else {
+        const elevs = incidentIndices.map((idx) => cleanEdges[idx].elevation ?? 0);
+        const maxElev = Math.max(...elevs);
+        const minElev = Math.min(...elevs);
+        if (maxElev !== minElev) {
+          upperIndices = incidentIndices.filter((idx) => (cleanEdges[idx].elevation ?? 0) === maxElev);
+          lowerIndices = incidentIndices.filter((idx) => (cleanEdges[idx].elevation ?? 0) !== maxElev);
+        }
+      }
+    }
+
+    if (upperIndices.length > 0 && lowerIndices.length > 0) {
+      const splitId = `${canonId}__sep${++sepSeq}`;
+      nodes.set(splitId, {
+        id: splitId,
+        x: baseNode.x,
+        z: baseNode.z,
+        isVirtual: true,
+      });
+      for (const idx of lowerIndices) {
+        if (cleanEdges[idx].fromCanon === canonId) cleanEdges[idx].fromCanon = splitId;
+        if (cleanEdges[idx].toCanon === canonId) cleanEdges[idx].toCanon = splitId;
+      }
+    }
+  }
+
+  const nodeTouchesGradeSeparated = new Set<string>();
+  const nodeElevations = new Map<string, Set<number>>();
+  for (const ce of cleanEdges) {
+    if (isGradeSeparatedRoadClass(ce.roadClass)) {
+      nodeTouchesGradeSeparated.add(ce.fromCanon);
+      nodeTouchesGradeSeparated.add(ce.toCanon);
+    }
+    const el = ce.elevation ?? 0;
+    if (!nodeElevations.has(ce.fromCanon)) nodeElevations.set(ce.fromCanon, new Set());
+    if (!nodeElevations.has(ce.toCanon)) nodeElevations.set(ce.toCanon, new Set());
+    nodeElevations.get(ce.fromCanon)!.add(el);
+    nodeElevations.get(ce.toCanon)!.add(el);
+  }
+
   // Track splits along each clean edge
   const edgeSplits = new Map<number, RawSplit[]>();
   const extraConnectors: GraphEdge[] = [];
   let virtualSeq = 0;
 
-  const ensureSplitPointNode = (pt: Point2D): string => {
-    const key = coordKey(pt.x, pt.z);
+  const ensureSplitPointNode = (pt: Point2D, elev = 0): string => {
+    const key = `${coordKey(pt.x, pt.z)}@${elev}`;
     const existing = coordToCanonical.get(key);
     if (existing) return existing;
     const vid = `vnode_${++virtualSeq}`;
@@ -96,22 +200,48 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
     edgeSplits.get(edgeIdx)!.push({ t, nodeId });
   };
 
-  // 2. T-junction snapping: snap any existing node that sits within <= 5 blocks of an edge
+  // 2. T-junction snapping:
+  //    - Surface nodes snap to surface edges within 5 blocks (matching elevation)
+  //    - Highway/Expressway nodes ONLY connect to surface roads if marked isInterchange and not a highway-only 系統 (<= 12 blocks)
+  //    - Highway/Expressway nodes can snap to other Highway/Expressway edges (<= 5 blocks) for direct transfer
   const SNAP_TOLERANCE = 5.0;
+  const IC_SNAP_TOLERANCE = 12.0;
   const canonicalNodeList = Array.from(nodes.values());
 
   for (const node of canonicalNodeList) {
+    if (node.id.includes('__sep')) continue;
+    const nodeIsGS = nodeTouchesGradeSeparated.has(node.id);
+    const isInterchange = Boolean(node.isInterchange);
+    const isSystemInterchange = Boolean(node.interchangeName?.includes('系統'));
+    const elevSet = nodeElevations.get(node.id);
+
     for (let ei = 0; ei < cleanEdges.length; ei++) {
       const edge = cleanEdges[ei];
       if (edge.fromCanon === node.id || edge.toCanon === node.id) continue;
 
+      const edgeIsGS = isGradeSeparatedRoadClass(edge.roadClass);
+      const edgeElev = edge.elevation ?? 0;
+
+      if (edgeIsGS) {
+        // Surface-only nodes can NEVER snap mid-span onto highways/expressways
+        if (!nodeIsGS) continue;
+      } else {
+        // Non-interchange (or highway-to-highway 系統) highway/expressway nodes do NOT snap onto surface roads
+        if (nodeIsGS && (!isInterchange || isSystemInterchange)) continue;
+        // Surface nodes only snap onto edges on a matching elevation
+        if (!isInterchange && elevSet && !elevSet.has(edgeElev)) continue;
+      }
+
+      const tolerance = !edgeIsGS && isInterchange ? IC_SNAP_TOLERANCE : SNAP_TOLERANCE;
       const a = nodes.get(edge.fromCanon)!;
       const b = nodes.get(edge.toCanon)!;
       const proj = projectPointOnSegment(node, a, b);
 
-      if (proj.distance <= SNAP_TOLERANCE) {
+      if (proj.distance <= tolerance) {
         const distToA = distance2D(proj.point, a);
         const distToB = distance2D(proj.point, b);
+        const isIcRamp = !edgeIsGS && isInterchange;
+        const connName = isIcRamp ? formatRampName(node.interchangeName) : edge.name;
 
         if (distToA <= SNAP_TOLERANCE) {
           const d = distance2D(node, a);
@@ -121,11 +251,12 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
               from: node.id,
               to: a.id,
               roadClass: edge.roadClass,
-              name: edge.name,
+              name: connName,
               length: d,
               speedWeight: edge.speedWeight ?? getRoadStyle(edge.roadClass).defaultSpeedWeight,
               oneWay: false,
               isConnector: true,
+              isInterchangeRamp: isIcRamp,
             });
           }
         } else if (distToB <= SNAP_TOLERANCE) {
@@ -136,16 +267,18 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
               from: node.id,
               to: b.id,
               roadClass: edge.roadClass,
-              name: edge.name,
+              name: connName,
               length: d,
               speedWeight: edge.speedWeight ?? getRoadStyle(edge.roadClass).defaultSpeedWeight,
               oneWay: false,
               isConnector: true,
+              isInterchangeRamp: isIcRamp,
             });
           }
         } else {
           // Interior T-junction
-          const splitNodeId = proj.distance < 0.5 ? node.id : ensureSplitPointNode(proj.point);
+          const splitNodeId =
+            proj.distance < 0.5 ? node.id : ensureSplitPointNode(proj.point, edgeElev);
           addSplit(ei, proj.t, splitNodeId);
           if (splitNodeId !== node.id) {
             const d = distance2D(node, proj.point);
@@ -154,11 +287,12 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
               from: node.id,
               to: splitNodeId,
               roadClass: edge.roadClass,
-              name: edge.name,
+              name: connName,
               length: d,
               speedWeight: edge.speedWeight ?? getRoadStyle(edge.roadClass).defaultSpeedWeight,
               oneWay: false,
               isConnector: true,
+              isInterchangeRamp: isIcRamp,
             });
           }
         }
@@ -166,7 +300,10 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
     }
   }
 
-  // 3. Grade-level X-crossing splitting (skip expressway-to-non-expressway overpasses)
+  // 3. X-crossing splitting:
+  //    - Surface roads cross surface roads at the same elevation
+  //    - Highways/expressways cross other highways/expressways at the same elevation (direct transfer)
+  //    - Different elevations or grade-separated vs surface NEVER connect mid-span
   for (let i = 0; i < cleanEdges.length; i++) {
     for (let j = i + 1; j < cleanEdges.length; j++) {
       const e1 = cleanEdges[i];
@@ -179,9 +316,12 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
       ) {
         continue;
       }
-      const isElevated1 = e1.roadClass === 'expressway';
-      const isElevated2 = e2.roadClass === 'expressway';
-      if (isElevated1 !== isElevated2) continue;
+      const isGS1 = isGradeSeparatedRoadClass(e1.roadClass);
+      const isGS2 = isGradeSeparatedRoadClass(e2.roadClass);
+      if (isGS1 !== isGS2) continue;
+      const el1 = e1.elevation ?? 0;
+      const el2 = e2.elevation ?? 0;
+      if (el1 !== el2) continue;
 
       const a = nodes.get(e1.fromCanon)!;
       const b = nodes.get(e1.toCanon)!;
@@ -190,7 +330,7 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
 
       const hit = segmentIntersection(a, b, c, d);
       if (hit) {
-        const xNodeId = ensureSplitPointNode(hit.point);
+        const xNodeId = ensureSplitPointNode(hit.point, el1);
         addSplit(i, hit.t1, xNodeId);
         addSplit(j, hit.t2, xNodeId);
       }

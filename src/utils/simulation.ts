@@ -1,5 +1,10 @@
-import { Point2D, RouteLegKind, RouteResult } from '../types/map';
+import { Point2D, RouteLegKind, RouteResult, VehicleId } from '../types/map';
 import { distance2D } from './geometry';
+
+// Constant simulation speed multiplier over base MC speeds so short and long routes
+// always move at the exact same speed per road class (no distance-based scaling).
+const SIM_SPEED_MULTIPLIER = 2.8;
+const TELEPORT_SIM_SECONDS = 2.2;
 
 export interface SimSpan {
   segmentIndex: number;
@@ -36,26 +41,45 @@ export interface SimulationFrame {
   finished: boolean;
 }
 
-function getSegmentSpeedBlocksPerSec(kind: RouteLegKind, roadClass?: string): number {
-  if (kind === 'walk') return 4.8;
-  if (kind === 'metro') return 16;
-  if (kind === 'teleport') return 1;
-  switch (roadClass) {
-    case 'highway':
-      return 18;
-    case 'expressway':
-      return 15;
-    case 'county':
-      return 10;
-    case 'avenue':
-      return 7.5;
-    default:
-      return 5.6;
-  }
+function getSurfaceMultiplier(vehicles: VehicleId[]): number {
+  if (vehicles.includes('horse')) return 1.45;
+  if (vehicles.includes('pig')) return 1.15;
+  return 1.0;
 }
 
-export function buildSimulationTrack(route: RouteResult): SimulationTrack {
-  const rawSpans: Array<Omit<SimSpan, 'startSimSec' | 'endSimSec'> & { rawWeight: number }> = [];
+function getSegmentSpeedBlocksPerSec(
+  kind: RouteLegKind,
+  roadClass: string | undefined,
+  vehicles: VehicleId[]
+): number {
+  if (kind === 'fly') return 24 * SIM_SPEED_MULTIPLIER;
+  if (kind === 'ferry') return 16 * SIM_SPEED_MULTIPLIER;
+  if (kind === 'metro') return 16 * SIM_SPEED_MULTIPLIER;
+  if (kind === 'teleport') return 1;
+  if (kind === 'walk') {
+    const offroadBase = vehicles.includes('horse') ? 9.0 : vehicles.includes('pig') ? 6.0 : 4.3;
+    return offroadBase * SIM_SPEED_MULTIPLIER;
+  }
+  if (roadClass === 'highway') {
+    return 32 * SIM_SPEED_MULTIPLIER;
+  }
+  const base =
+    roadClass === 'expressway'
+      ? 15
+      : roadClass === 'county'
+      ? 10
+      : roadClass === 'avenue'
+      ? 7.5
+      : 5.6;
+  return base * getSurfaceMultiplier(vehicles) * SIM_SPEED_MULTIPLIER;
+}
+
+export function buildSimulationTrack(
+  route: RouteResult,
+  vehicles: VehicleId[] = ['pedestrian']
+): SimulationTrack {
+  const spans: SimSpan[] = [];
+  let cursor = 0;
 
   for (let segIdx = 0; segIdx < route.segments.length; segIdx++) {
     const seg = route.segments[segIdx];
@@ -73,7 +97,8 @@ export function buildSimulationTrack(route: RouteResult): SimulationTrack {
         x: (p0.x + p1.x) / 2 - dz * 0.22,
         z: (p0.z + p1.z) / 2 + dx * 0.22,
       };
-      rawSpans.push({
+      const dur = TELEPORT_SIM_SECONDS;
+      spans.push({
         segmentIndex: segIdx,
         subIndex: 0,
         kind: 'teleport',
@@ -84,8 +109,10 @@ export function buildSimulationTrack(route: RouteResult): SimulationTrack {
         stepIndex,
         segStartT: 0,
         segEndT: 1,
-        rawWeight: 3.2, // crisp fixed-feel arc duration relative to route travel
+        startSimSec: cursor,
+        endSimSec: cursor + dur,
       });
+      cursor += dur;
       continue;
     }
 
@@ -99,7 +126,7 @@ export function buildSimulationTrack(route: RouteResult): SimulationTrack {
     }
     if (polyTotal < 0.01) continue;
 
-    const speed = getSegmentSpeedBlocksPerSec(seg.kind, seg.roadClass);
+    const speed = getSegmentSpeedBlocksPerSec(seg.kind, seg.roadClass, vehicles);
     let accum = 0;
     for (let k = 0; k < pts.length - 1; k++) {
       const subLen = subLengths[k];
@@ -109,8 +136,9 @@ export function buildSimulationTrack(route: RouteResult): SimulationTrack {
       const segStartT = accum / polyTotal;
       accum += subLen;
       const segEndT = accum / polyTotal;
+      const dur = Math.max(0.01, subLen / speed);
 
-      rawSpans.push({
+      spans.push({
         segmentIndex: segIdx,
         subIndex: k,
         kind: seg.kind,
@@ -120,43 +148,16 @@ export function buildSimulationTrack(route: RouteResult): SimulationTrack {
         stepIndex,
         segStartT,
         segEndT,
-        rawWeight: Math.max(0.15, subLen / speed),
+        startSimSec: cursor,
+        endSimSec: cursor + dur,
       });
+      cursor += dur;
     }
   }
 
-  const totalRawWeight = rawSpans.reduce((acc, s) => acc + s.rawWeight, 0);
-  // Target snappy simulation duration at 1x speed: ~8s for short routes up to ~22s for long ones
-  const targetSimSec =
-    rawSpans.length === 0
-      ? 1.5
-      : Math.max(7.5, Math.min(22, 6.5 + totalRawWeight * 0.095));
-
-  const scale = totalRawWeight > 0 ? targetSimSec / totalRawWeight : 1;
-  let cursor = 0;
-  const spans: SimSpan[] = rawSpans.map((s) => {
-    const dur = s.rawWeight * scale;
-    const span: SimSpan = {
-      segmentIndex: s.segmentIndex,
-      subIndex: s.subIndex,
-      kind: s.kind,
-      p0: s.p0,
-      p1: s.p1,
-      ctrl: s.ctrl,
-      headingRad: s.headingRad,
-      stepIndex: s.stepIndex,
-      segStartT: s.segStartT,
-      segEndT: s.segEndT,
-      startSimSec: cursor,
-      endSimSec: cursor + dur,
-    };
-    cursor += dur;
-    return span;
-  });
-
   return {
     spans,
-    totalSimSeconds: Math.max(1, cursor),
+    totalSimSeconds: Math.max(0.5, cursor),
     routeEstimatedSeconds: route.estimatedSeconds,
     originPoint: { x: route.origin.x, z: route.origin.z },
     destPoint: { x: route.destination.x, z: route.destination.z },

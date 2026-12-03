@@ -1,0 +1,324 @@
+import React, { useEffect, useRef } from 'react';
+import {
+  Check,
+  Home,
+  Moon,
+  RotateCcw,
+  Signpost,
+  Sun,
+  Upload,
+  X,
+} from 'lucide-react';
+import { MapData } from '../types/map';
+
+export interface AppSettings {
+  isDark: boolean;
+  showHighwayExitSign: boolean;
+  showIntersectionSign: boolean;
+}
+
+interface SettingsContentProps {
+  settings: AppSettings;
+  onChangeSettings: (next: AppSettings) => void;
+  mapData: MapData | null;
+  onImportJson: (data: MapData) => void;
+  onImportError: (msg: string) => void;
+  onResetDefaultMap: () => void;
+  onBackToHome?: () => void;
+  onAfterAction?: () => void;
+}
+
+export const SettingsContent: React.FC<SettingsContentProps> = ({
+  settings,
+  onChangeSettings,
+  mapData,
+  onImportJson,
+  onImportError,
+  onResetDefaultMap,
+  onBackToHome,
+  onAfterAction,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) {
+          throw new Error('JSON 缺少 nodes 或 edges 欄位');
+        }
+        onImportJson({
+          metadata: parsed.metadata ?? { mapName: file.name.replace(/\.json$/i, '') },
+          nodes: parsed.nodes,
+          edges: parsed.edges,
+          intersections: parsed.intersections ?? [],
+          buildings: Array.isArray(parsed.buildings) ? parsed.buildings : [],
+          labels: Array.isArray(parsed.labels) ? parsed.labels : [],
+          districts: Array.isArray(parsed.districts) ? parsed.districts : [],
+          metroStations: Array.isArray(parsed.metroStations) ? parsed.metroStations : [],
+          metroEdges: Array.isArray(parsed.metroEdges) ? parsed.metroEdges : [],
+        });
+        onAfterAction?.();
+      } catch (err) {
+        onImportError(
+          `匯入失敗：${err instanceof Error ? err.message : '無效的 JSON 檔案'}`
+        );
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Light / Dark Appearance */}
+      <div>
+        <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+          顯示外觀
+        </div>
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+          <button
+            type="button"
+            onClick={() => onChangeSettings({ ...settings, isDark: false })}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              !settings.isDark
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span>淺色模式</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeSettings({ ...settings, isDark: true })}
+            className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              settings.isDark
+                ? 'bg-slate-700 text-slate-100 shadow-sm'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Moon className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span>深色模式</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Road Sign Auxiliary Toggles */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+          <Signpost className="w-3.5 h-3.5 shrink-0" />
+          <span>導航路牌輔助</span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              onChangeSettings({
+                ...settings,
+                showHighwayExitSign: !settings.showHighwayExitSign,
+              })
+            }
+            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.showHighwayExitSign
+                ? 'border-emerald-500/70 bg-emerald-50/70 dark:bg-emerald-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="font-medium">高速公路出口路牌</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                顯示下一出口與下下一個出口
+              </div>
+            </div>
+            <span
+              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                settings.showHighwayExitSign
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+              }`}
+            >
+              {settings.showHighwayExitSign && <Check className="w-3 h-3" />}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onChangeSettings({
+                ...settings,
+                showIntersectionSign: !settings.showIntersectionSign,
+              })
+            }
+            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.showIntersectionSign
+                ? 'border-blue-500/70 bg-blue-50/70 dark:bg-blue-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="font-medium">一般道路路口路牌</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                行駛一般道路時顯示交叉路口路名
+              </div>
+            </div>
+            <span
+              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                settings.showIntersectionSign
+                  ? 'bg-blue-600 border-blue-600 text-white'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+              }`}
+            >
+              {settings.showIntersectionSign && <Check className="w-3 h-3" />}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Map Data Management */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          地圖資料庫
+        </div>
+        {mapData ? (
+          <div className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <div>目前載入：{mapData.metadata.mapName || '未命名地圖'}</div>
+            <div className="mt-0.5 font-mono-num text-slate-500 dark:text-slate-400">
+              節點 {mapData.nodes.length} · 道路 {mapData.edges.length} · 建築{' '}
+              {mapData.buildings.length}
+            </div>
+          </div>
+        ) : (
+          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            載入中或尚未選擇自訂資料庫
+          </div>
+        )}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+
+        <div className="mt-3 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Upload className="w-3.5 h-3.5 shrink-0" />
+            <span>重新匯入 JSON</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onResetDefaultMap();
+              onAfterAction?.();
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <span>恢復預設地圖資料</span>
+          </button>
+
+          {onBackToHome && (
+            <button
+              type="button"
+              onClick={() => {
+                onBackToHome();
+                onAfterAction?.();
+              }}
+              className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Home className="w-3.5 h-3.5 shrink-0" />
+              <span>返回主頁面</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface SettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+  settings: AppSettings;
+  onChangeSettings: (next: AppSettings) => void;
+  mapData: MapData | null;
+  onImportJson: (data: MapData) => void;
+  onImportError: (msg: string) => void;
+  onResetDefaultMap: () => void;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  open,
+  onClose,
+  settings,
+  onChangeSettings,
+  mapData,
+  onImportJson,
+  onImportError,
+  onResetDefaultMap,
+}) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, open]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-xs p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-modal-title"
+    >
+      <div
+        className="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+          <h2
+            id="settings-modal-title"
+            className="text-base font-semibold text-slate-900 dark:text-slate-100"
+          >
+            設定
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="關閉設定"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 max-h-[75vh] overflow-y-auto custom-scrollbar">
+          <SettingsContent
+            settings={settings}
+            onChangeSettings={onChangeSettings}
+            mapData={mapData}
+            onImportJson={onImportJson}
+            onImportError={onImportError}
+            onResetDefaultMap={onResetDefaultMap}
+            onAfterAction={onClose}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};

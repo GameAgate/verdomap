@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HomePage } from './components/HomePage';
 import { MapCanvas } from './components/MapCanvas';
 import { MapControls } from './components/MapControls';
 import { SearchSidebar } from './components/SearchSidebar';
+import { AppSettings } from './components/SettingsModal';
 import { SimulationHud } from './components/SimulationHud';
 import { createDefaultLayerVisibility } from './constants/mapStyles';
 import {
@@ -12,13 +14,15 @@ import {
   MapData,
   Point2D,
   RoutePreference,
+  VehicleId,
 } from './types/map';
 import { findDistrictForPoint } from './utils/geometry';
 import { buildRoadGraph } from './utils/graph';
 import { calculateRoute } from './utils/pathfinding';
+import { createRouteSignLookup, getActiveRoadSign } from './utils/roadSigns';
 import { buildSimulationTrack, evaluateSimulationAt } from './utils/simulation';
 
-const DEFAULT_MAP_URL = './assets/aistudio/______test_______2__4ecf9b2f.json';
+const DEFAULT_MAP_URL = './assets/aistudio/______test_______11__ef80f167.json';
 
 export default function App() {
   const [mapData, setMapData] = useState<MapData | null>(null);
@@ -28,7 +32,13 @@ export default function App() {
     text: string;
   } | null>(null);
 
-  const [isDark, setIsDark] = useState(false);
+  const [view, setView] = useState<'home' | 'map'>('home');
+  const [settings, setSettings] = useState<AppSettings>({
+    isDark: false,
+    showHighwayExitSign: true,
+    showIntersectionSign: true,
+  });
+  const isDark = settings.isDark;
   const [layers, setLayers] = useState<LayerVisibility>(createDefaultLayerVisibility);
 
   const [camera, setCamera] = useState<CameraState>({ x: -2060, z: 2880, zoom: 0.75 });
@@ -44,6 +54,8 @@ export default function App() {
   const [origin, setOrigin] = useState<LocationTarget | null>(null);
   const [destination, setDestination] = useState<LocationTarget | null>(null);
   const [preference, setPreference] = useState<RoutePreference>('fastest');
+  const [vehicles, setVehicles] = useState<VehicleId[]>(['pedestrian']);
+  const [avoidClosedRoads, setAvoidClosedRoads] = useState(false);
   const [pickMode, setPickMode] = useState<'origin' | 'destination' | null>(null);
 
   // Simulated navigation state
@@ -51,11 +63,11 @@ export default function App() {
   const [simPlaying, setSimPlaying] = useState(false);
   const [simTimeSec, setSimTimeSec] = useState(0);
   const simTimeRef = useRef(0);
-  const [simSpeed, setSimSpeed] = useState<1 | 2 | 4>(1);
+  const [simSpeed, setSimSpeed] = useState<0.5 | 1 | 2 | 4>(1);
   const [simFollowCamera, setSimFollowCamera] = useState(true);
   const simFollowRef = useRef(true);
   simFollowRef.current = simFollowCamera;
-  const simSpeedRef = useRef<1 | 2 | 4>(1);
+  const simSpeedRef = useRef<0.5 | 1 | 2 | 4>(1);
   simSpeedRef.current = simSpeed;
   const simAutoZoomRef = useRef<number | null>(null);
 
@@ -155,21 +167,50 @@ export default function App() {
     return buildRoadGraph(mapData);
   }, [mapData]);
 
+  const signLookup = useMemo(() => {
+    if (!roadGraph) return null;
+    return createRouteSignLookup(roadGraph);
+  }, [roadGraph]);
+
   // Recalculate route whenever inputs change
   const route = useMemo(() => {
     if (!mapData || !roadGraph || !origin || !destination) return null;
-    return calculateRoute(origin, destination, preference, roadGraph, mapData);
-  }, [destination, mapData, origin, preference, roadGraph]);
+    return calculateRoute(
+      origin,
+      destination,
+      preference,
+      roadGraph,
+      mapData,
+      vehicles,
+      avoidClosedRoads
+    );
+  }, [avoidClosedRoads, destination, mapData, origin, preference, roadGraph, vehicles]);
 
   const simTrack = useMemo(() => {
     if (!route || route.segments.length === 0) return null;
-    return buildSimulationTrack(route);
-  }, [route]);
+    return buildSimulationTrack(route, vehicles);
+  }, [route, vehicles]);
 
   const simFrame = useMemo(() => {
     if (!isSimulating || !simTrack) return null;
     return evaluateSimulationAt(simTrack, simTimeSec);
   }, [isSimulating, simTimeSec, simTrack]);
+
+  const activeRoadSign = useMemo(() => {
+    if (!isSimulating || !route || !simFrame || !roadGraph || !signLookup) return null;
+    return getActiveRoadSign(route, simFrame.activeSegmentIndex, roadGraph, signLookup, {
+      showHighwayExitSign: settings.showHighwayExitSign,
+      showIntersectionSign: settings.showIntersectionSign,
+    });
+  }, [
+    isSimulating,
+    roadGraph,
+    route,
+    settings.showHighwayExitSign,
+    settings.showIntersectionSign,
+    signLookup,
+    simFrame,
+  ]);
 
   // Fit route & reset simulation ONLY when the calculated route itself changes
   const prevRouteKeyRef = useRef<string>('');
@@ -182,12 +223,13 @@ export default function App() {
       prevRouteKeyRef.current = '';
       return;
     }
-    const key = `${route.origin.x},${route.origin.z}->${route.destination.x},${route.destination.z}:${route.preference}`;
+    const vehicleKey = [...vehicles].sort().join(',');
+    const key = `${route.origin.x},${route.origin.z}->${route.destination.x},${route.destination.z}:${route.preference}:${vehicleKey}:${avoidClosedRoads}`;
     if (key !== prevRouteKeyRef.current) {
       prevRouteKeyRef.current = key;
       animateCameraTo(computeBoundsCamera(route.bounds), 480);
     }
-  }, [animateCameraTo, computeBoundsCamera, route]);
+  }, [animateCameraTo, avoidClosedRoads, computeBoundsCamera, route, vehicles]);
 
   const getFollowCameraForPoint = useCallback((pt: Point2D, targetZoom: number): CameraState => {
     const vw = window.innerWidth;
@@ -384,6 +426,23 @@ export default function App() {
     [animateCameraTo, computeBoundsCamera]
   );
 
+  if (view === 'home') {
+    return (
+      <HomePage
+        settings={settings}
+        onChangeSettings={setSettings}
+        mapData={mapData}
+        onStart={() => setView('map')}
+        onImportJson={handleImportJson}
+        onImportError={(msg) => {
+          setImportMessage({ type: 'error', text: msg });
+          setTimeout(() => setImportMessage(null), 3200);
+        }}
+        onResetDefaultMap={() => loadDefaultMap(true)}
+      />
+    );
+  }
+
   if (loadError) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-slate-100 dark:bg-slate-950 p-6">
@@ -518,6 +577,10 @@ export default function App() {
         }}
         preference={preference}
         onPreferenceChange={setPreference}
+        vehicles={vehicles}
+        onVehiclesChange={setVehicles}
+        avoidClosedRoads={avoidClosedRoads}
+        onAvoidClosedRoadsChange={setAvoidClosedRoads}
         route={route}
         pickMode={pickMode}
         onStartPickMode={setPickMode}
@@ -544,6 +607,7 @@ export default function App() {
         <SimulationHud
           route={route}
           frame={simFrame}
+          roadSign={activeRoadSign}
           isPlaying={simPlaying}
           speedMultiplier={simSpeed}
           followCamera={simFollowCamera}
@@ -557,7 +621,7 @@ export default function App() {
             simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
           }}
           onCycleSpeed={() =>
-            setSimSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))
+            setSimSpeed((s) => (s === 0.5 ? 1 : s === 1 ? 2 : s === 2 ? 4 : 0.5))
           }
           onToggleFollow={() => {
             setSimFollowCamera(true);
@@ -587,8 +651,8 @@ export default function App() {
         mapData={mapData}
         layers={layers}
         onLayersChange={setLayers}
-        isDark={isDark}
-        onToggleDark={() => setIsDark((d) => !d)}
+        settings={settings}
+        onChangeSettings={setSettings}
         onZoomIn={() => {
           if (isSimulating && simPlaying) {
             simAutoZoomRef.current = Math.min(
@@ -625,6 +689,11 @@ export default function App() {
           setTimeout(() => setImportMessage(null), 3200);
         }}
         onResetDefaultMap={() => loadDefaultMap(true)}
+        onBackToHome={() => {
+          setIsSimulating(false);
+          setSimPlaying(false);
+          setView('home');
+        }}
         importMessage={importMessage}
       />
     </main>

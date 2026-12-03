@@ -27,6 +27,8 @@ export interface MapNode {
   id: string;
   x: number;
   z: number;
+  crossingType?: string;
+  overpassEdgeIds?: string[];
   isInterchange?: boolean;
   interchangeName?: string;
 }
@@ -41,6 +43,7 @@ export interface MapEdge {
   oneWay?: boolean;
   speedWeight?: number;
   highwayRoute?: string;
+  elevation?: number;
 }
 
 export interface MapIntersection {
@@ -62,6 +65,15 @@ export interface MapBuilding {
   width?: number;
   depth?: number;
   rotation?: number;
+  notes?: string;
+}
+
+export interface MapLabel {
+  id: string;
+  name: string;
+  tier?: 'large' | 'medium' | 'small' | string;
+  x: number;
+  z: number;
   notes?: string;
 }
 
@@ -104,12 +116,15 @@ export interface MapData {
   edges: MapEdge[];
   intersections?: MapIntersection[];
   buildings: MapBuilding[];
+  labels?: MapLabel[];
   districts?: MapDistrict[];
   metroStations?: MetroStation[];
   metroEdges?: MetroEdge[];
 }
 
 export type RoutePreference = 'fastest' | 'shortest' | 'transit';
+
+export type VehicleId = 'pedestrian' | 'ice_boat' | 'horse' | 'pig' | 'boat' | 'shiwa_fly';
 
 export interface LocationTarget {
   kind: 'building' | 'coord' | 'road';
@@ -121,7 +136,7 @@ export interface LocationTarget {
   districtName?: string;
 }
 
-export type RouteLegKind = 'walk' | 'road' | 'teleport' | 'metro';
+export type RouteLegKind = 'walk' | 'road' | 'teleport' | 'metro' | 'ferry' | 'fly';
 
 export interface RouteSegment {
   kind: RouteLegKind;
@@ -156,8 +171,10 @@ export interface RouteResult {
   roadDistance: number;
   walkDistance: number;
   teleportCount: number;
+  ferryCount?: number;
   estimatedSeconds: number;
   usedTeleport: boolean;
+  usedFerry?: boolean;
   notice?: string;
   bounds: {
     minX: number;
