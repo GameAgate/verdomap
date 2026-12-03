@@ -804,6 +804,106 @@ function buildTurnByTurnSteps(
   return steps;
 }
 
+function attemptRoute(
+  originPt: Point2D,
+  destPt: Point2D,
+  preference: RoutePreference,
+  graph: RoadGraph,
+  mapData: MapData,
+  vehicles: VehicleId[],
+  avoidClosedRoads: boolean
+): {
+  segments: RouteSegment[];
+  usedTeleport: boolean;
+  notice?: string;
+} | null {
+  const basePreference: RoutePreference = preference === 'transit' ? 'fastest' : preference;
+  const directRoad = buildOverlayGraphAndRun(
+    originPt,
+    destPt,
+    graph,
+    mapData,
+    basePreference,
+    vehicles,
+    avoidClosedRoads
+  );
+
+  let chosenSegments: RouteSegment[] | null = directRoad?.segments ?? null;
+  let bestCost = directRoad?.totalCost ?? Infinity;
+  let usedTeleport = false;
+  let notice: string | undefined;
+
+  if (preference === 'transit') {
+    const hubs: MapBuilding[] = mapData.buildings.filter((b) => b.type === 'teleport_hub');
+    if (hubs.length < 2) {
+      notice =
+        hubs.length === 1
+          ? `地圖目前僅有 1 座傳送廳（${hubs[0].name}），已自動為您規劃最順暢的道路路線。`
+          : '目前地圖尚未設定多個傳送廳，已自動為您規劃最順暢的道路路線。';
+    } else {
+      const originHubs = [...hubs]
+        .sort((a, b) => distance2D(originPt, a) - distance2D(originPt, b))
+        .slice(0, 2);
+      const destHubs = [...hubs]
+        .sort((a, b) => distance2D(destPt, a) - distance2D(destPt, b))
+        .slice(0, 2);
+
+      const TELEPORT_COST_PENALTY = 12;
+
+      for (const hStart of originHubs) {
+        for (const hEnd of destHubs) {
+          if (hStart.id === hEnd.id) continue;
+          const leg1 = buildOverlayGraphAndRun(
+            originPt,
+            { x: hStart.x, z: hStart.z },
+            graph,
+            mapData,
+            'fastest',
+            vehicles,
+            avoidClosedRoads
+          );
+          const leg2 = buildOverlayGraphAndRun(
+            { x: hEnd.x, z: hEnd.z },
+            destPt,
+            graph,
+            mapData,
+            'fastest',
+            vehicles,
+            avoidClosedRoads
+          );
+          if (!leg1 || !leg2) continue;
+
+          const totalHubCost = leg1.totalCost + TELEPORT_COST_PENALTY + leg2.totalCost;
+          if (totalHubCost < bestCost) {
+            bestCost = totalHubCost;
+            usedTeleport = true;
+            chosenSegments = [
+              ...leg1.segments,
+              {
+                kind: 'teleport',
+                points: [
+                  { x: hStart.x, z: hStart.z },
+                  { x: hEnd.x, z: hEnd.z },
+                ],
+                roadName: `從「${hStart.name}」傳送至「${hEnd.name}」`,
+                distance: 0,
+              },
+              ...leg2.segments,
+            ];
+          }
+        }
+      }
+
+      if (!usedTeleport && chosenSegments) {
+        notice = '起終點距離較近，直接沿道路前往比繞道傳送廳更省時。';
+      }
+    }
+  }
+
+  if (!chosenSegments) return null;
+  return { segments: chosenSegments, usedTeleport, notice };
+}
+
 export function calculateRoute(
   origin: LocationTarget,
   destination: LocationTarget,
@@ -887,112 +987,92 @@ export function calculateRoute(
     };
   }
 
-  // Baseline road (+ optional port ferry) route
-  const basePreference: RoutePreference = preference === 'transit' ? 'fastest' : preference;
-  const directRoad = buildOverlayGraphAndRun(
+  const attempt = attemptRoute(
     originPt,
     destPt,
+    preference,
     graph,
     mapData,
-    basePreference,
     vehicles,
     avoidClosedRoads
   );
 
-  let chosenSegments: RouteSegment[] | null = directRoad?.segments ?? null;
-  let bestCost = directRoad?.totalCost ?? Infinity;
-  let usedTeleport = false;
-  let notice: string | undefined;
+  // If unreachable with current vehicles, check if enabling Boat makes it reachable; otherwise refuse navigation
+  if (!attempt) {
+    const canReachWithBoat =
+      !vehicles.includes('boat') &&
+      attemptRoute(
+        originPt,
+        destPt,
+        preference,
+        graph,
+        mapData,
+        [...vehicles, 'boat'],
+        avoidClosedRoads
+      ) !== null;
 
-  // Transit / Teleport Hub mode
-  if (preference === 'transit') {
-    const hubs: MapBuilding[] = mapData.buildings.filter((b) => b.type === 'teleport_hub');
-    if (hubs.length < 2) {
-      notice =
-        hubs.length === 1
-          ? `地圖目前僅有 1 座傳送廳（${hubs[0].name}），已自動為您規劃最順暢的道路路線。`
-          : '目前地圖尚未設定多個傳送廳，已自動為您規劃最順暢的道路路線。';
-    } else {
-      // Find nearest 2 hubs to origin and nearest 2 hubs to destination
-      const originHubs = [...hubs]
-        .sort((a, b) => distance2D(originPt, a) - distance2D(originPt, b))
-        .slice(0, 2);
-      const destHubs = [...hubs]
-        .sort((a, b) => distance2D(destPt, a) - distance2D(destPt, b))
-        .slice(0, 2);
-
-      const TELEPORT_COST_PENALTY = 12;
-
-      for (const hStart of originHubs) {
-        for (const hEnd of destHubs) {
-          if (hStart.id === hEnd.id) continue;
-          const leg1 = buildOverlayGraphAndRun(
-            originPt,
-            { x: hStart.x, z: hStart.z },
-            graph,
-            mapData,
-            'fastest',
-            vehicles,
-            avoidClosedRoads
-          );
-          const leg2 = buildOverlayGraphAndRun(
-            { x: hEnd.x, z: hEnd.z },
-            destPt,
-            graph,
-            mapData,
-            'fastest',
-            vehicles,
-            avoidClosedRoads
-          );
-          if (!leg1 || !leg2) continue;
-
-          const totalHubCost = leg1.totalCost + TELEPORT_COST_PENALTY + leg2.totalCost;
-          if (totalHubCost < bestCost) {
-            bestCost = totalHubCost;
-            usedTeleport = true;
-            chosenSegments = [
-              ...leg1.segments,
-              {
-                kind: 'teleport',
-                points: [
-                  { x: hStart.x, z: hStart.z },
-                  { x: hEnd.x, z: hEnd.z },
-                ],
-                roadName: `從「${hStart.name}」傳送至「${hEnd.name}」`,
-                distance: 0,
-              },
-              ...leg2.segments,
-            ];
-          }
-        }
-      }
-
-      if (!usedTeleport && chosenSegments) {
-        notice = '起終點距離較近，直接沿道路前往比繞道傳送廳更省時。';
-      }
+    if (canReachWithBoat) {
+      return {
+        origin,
+        destination,
+        preference,
+        segments: [],
+        steps: [],
+        totalDistance: 0,
+        roadDistance: 0,
+        walkDistance: 0,
+        teleportCount: 0,
+        ferryCount: 0,
+        estimatedSeconds: 0,
+        usedTeleport: false,
+        usedFerry: false,
+        unreachable: true,
+        needsBoat: true,
+        notice: '目前路線無法僅經由陸路到達，請啟用「船隻」以透過港口對渡抵達。',
+        bounds: {
+          minX: Math.min(originPt.x, destPt.x),
+          maxX: Math.max(originPt.x, destPt.x),
+          minZ: Math.min(originPt.z, destPt.z),
+          maxZ: Math.max(originPt.z, destPt.z),
+        },
+      };
     }
-  }
 
-  // Fallback if graph is disconnected between origin & dest
-  if (!chosenSegments) {
-    chosenSegments = [
-      {
-        kind: 'walk',
-        points: [originPt, destPt],
-        roadName: '無連通道路（直線步行）',
-        distance: directDist,
+    const blockedByClosed =
+      avoidClosedRoads &&
+      attemptRoute(originPt, destPt, preference, graph, mapData, vehicles, false) !== null;
+
+    return {
+      origin,
+      destination,
+      preference,
+      segments: [],
+      steps: [],
+      totalDistance: 0,
+      roadDistance: 0,
+      walkDistance: 0,
+      teleportCount: 0,
+      ferryCount: 0,
+      estimatedSeconds: 0,
+      usedTeleport: false,
+      usedFerry: false,
+      unreachable: true,
+      needsBoat: false,
+      notice: blockedByClosed
+        ? '因已勾選「不走封閉路段」，目前無可通行道路抵達目的地，不予導航。'
+        : '起點與終點之間完全無法抵達，不予導航。',
+      bounds: {
+        minX: Math.min(originPt.x, destPt.x),
+        maxX: Math.max(originPt.x, destPt.x),
+        minZ: Math.min(originPt.z, destPt.z),
+        maxZ: Math.max(originPt.z, destPt.z),
       },
-    ];
-    if (avoidClosedRoads) {
-      notice =
-        '已避開所有封閉路段，目前無連通道路可達，已顯示直線方向供參考（可嘗試取消「不走封閉路段」、開啟「船隻」或改用「傳送優先」）。';
-    } else if (!vehicles.includes('boat')) {
-      notice =
-        '部分區域無連通道路，已顯示直線方向供參考（跨海路線可勾選「船隻」透過指定港口對渡，或改用「傳送優先」）。';
-    } else {
-      notice = '部分路段未連通，已顯示直線步行方向供參考。';
-    }
+    };
   }
+
+  const chosenSegments = attempt.segments;
+  const usedTeleport = attempt.usedTeleport;
+  const notice = attempt.notice;
 
   let totalDistance = 0;
   let roadDistance = 0;

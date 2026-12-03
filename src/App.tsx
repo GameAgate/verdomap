@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HomePage } from './components/HomePage';
 import { MapCanvas } from './components/MapCanvas';
 import { MapControls } from './components/MapControls';
-import { SearchSidebar } from './components/SearchSidebar';
+import { MobileSheetState, SearchSidebar } from './components/SearchSidebar';
 import { AppSettings } from './components/SettingsModal';
 import { SimulationHud } from './components/SimulationHud';
 import { createDefaultLayerVisibility } from './constants/mapStyles';
@@ -57,6 +57,9 @@ export default function App() {
   const [vehicles, setVehicles] = useState<VehicleId[]>(['pedestrian']);
   const [avoidClosedRoads, setAvoidClosedRoads] = useState(false);
   const [pickMode, setPickMode] = useState<'origin' | 'destination' | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSheetState, setMobileSheetState] = useState<MobileSheetState>('half');
+  const [cursorCoord, setCursorCoord] = useState<Point2D | null>(null);
 
   // Simulated navigation state
   const [isSimulating, setIsSimulating] = useState(false);
@@ -114,10 +117,12 @@ export default function App() {
     (bounds: { minX: number; maxX: number; minZ: number; maxZ: number }): CameraState => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const leftPad = vw >= 640 ? 430 : 28;
-      const rightPad = 72;
-      const topPad = 72;
-      const bottomPad = 72;
+      const hasDesktopPanel = vw >= 1024 && !sidebarCollapsed;
+      const hasTabletPanel = vw >= 768 && vw < 1024;
+      const leftPad = hasDesktopPanel ? 416 : hasTabletPanel ? 364 : 28;
+      const rightPad = vw >= 768 ? 72 : 28;
+      const topPad = 76;
+      const bottomPad = vw < 768 ? Math.round(vh * 0.25) : 72;
 
       const availW = Math.max(180, vw - leftPad - rightPad);
       const availH = Math.max(180, vh - topPad - bottomPad);
@@ -128,16 +133,17 @@ export default function App() {
 
       const centerX = (bounds.minX + bounds.maxX) / 2;
       const centerZ = (bounds.minZ + bounds.maxZ) / 2;
-      // Offset camera slightly left in world coords so visual center sits clear of left sidebar
-      const sidebarShiftWorld = vw >= 640 ? (leftPad - rightPad) / (2 * zoom) : 0;
+      const sidebarShiftWorld =
+        hasDesktopPanel || hasTabletPanel ? (leftPad - rightPad) / (2 * zoom) : 0;
+      const bottomShiftWorld = vw < 768 ? (bottomPad - topPad) / (2 * zoom) : 0;
 
       return {
         x: centerX - sidebarShiftWorld,
-        z: centerZ,
+        z: centerZ + bottomShiftWorld,
         zoom,
       };
     },
-    []
+    [sidebarCollapsed]
   );
 
   const loadDefaultMap = useCallback(async (showToast = false) => {
@@ -231,15 +237,19 @@ export default function App() {
     }
   }, [animateCameraTo, avoidClosedRoads, computeBoundsCamera, route, vehicles]);
 
-  const getFollowCameraForPoint = useCallback((pt: Point2D, targetZoom: number): CameraState => {
-    const vw = window.innerWidth;
-    const sidebarShiftWorld = vw >= 640 ? 190 / targetZoom : 0;
-    return {
-      x: pt.x - sidebarShiftWorld,
-      z: pt.z,
-      zoom: targetZoom,
-    };
-  }, []);
+  const getFollowCameraForPoint = useCallback(
+    (pt: Point2D, targetZoom: number): CameraState => {
+      const vw = window.innerWidth;
+      const shiftPx = vw >= 1024 ? (sidebarCollapsed ? 0 : 198) : vw >= 768 ? 170 : 0;
+      const sidebarShiftWorld = shiftPx / targetZoom;
+      return {
+        x: pt.x - sidebarShiftWorld,
+        z: pt.z,
+        zoom: targetZoom,
+      };
+    },
+    [sidebarCollapsed]
+  );
 
   // Simulation playback loop
   useEffect(() => {
@@ -319,14 +329,16 @@ export default function App() {
       }
       const vw = window.innerWidth;
       const z = targetZoom ?? Math.max(cameraRef.current.zoom, 1.35);
-      const sidebarShiftWorld = vw >= 640 ? 190 / z : 0;
+      const shiftPx = vw >= 1024 ? (sidebarCollapsed ? 0 : 198) : vw >= 768 ? 170 : 0;
+      const sidebarShiftWorld = shiftPx / z;
+      const mobileBottomShiftWorld = vw < 768 ? 90 / z : 0;
       animateCameraTo({
         x: pt.x - sidebarShiftWorld,
-        z: pt.z,
+        z: pt.z + mobileBottomShiftWorld,
         zoom: z,
       });
     },
-    [animateCameraTo, isSimulating]
+    [animateCameraTo, isSimulating, sidebarCollapsed]
   );
 
   const handleSelectBuilding = useCallback(
@@ -334,6 +346,7 @@ export default function App() {
       setSelectedBuilding(b);
       setSelectedCoord(null);
       setHighlightedRoadName(null);
+      setMobileSheetState('half');
       if (shouldFly) {
         const targetZoom = b.shape === 'rect' && b.width && b.width > 120 ? 0.9 : 1.55;
         focusPoint({ x: b.x, z: b.z }, Math.max(camera.zoom, targetZoom));
@@ -350,6 +363,17 @@ export default function App() {
       focusPoint(center, 1.05);
     },
     [focusPoint]
+  );
+
+  const handleSelectCoordFromSearch = useCallback(
+    (pt: Point2D) => {
+      setSelectedBuilding(null);
+      setHighlightedRoadName(null);
+      setSelectedCoord(pt);
+      setMobileSheetState('half');
+      focusPoint(pt, Math.max(camera.zoom, 1.45));
+    },
+    [camera.zoom, focusPoint]
   );
 
   const handleMapClickEmpty = useCallback(
@@ -403,6 +427,7 @@ export default function App() {
       setSelectedBuilding(null);
       setHighlightedRoadName(null);
       setSelectedCoord(pt);
+      setMobileSheetState('half');
     },
     [destination, mapData, mode, origin, pickMode]
   );
@@ -425,6 +450,33 @@ export default function App() {
     },
     [animateCameraTo, computeBoundsCamera]
   );
+
+  const jumpSimulationToStep = useCallback(
+    (targetStepIndex: number) => {
+      if (!simTrack || !route) return;
+      const clampedStep = Math.max(0, Math.min(route.steps.length - 1, targetStepIndex));
+      const matchingSpan =
+        simTrack.spans.find((s) => s.stepIndex >= clampedStep) ??
+        simTrack.spans[simTrack.spans.length - 1];
+      const nextT = matchingSpan ? matchingSpan.startSimSec : simTrack.totalSimSeconds;
+      simTimeRef.current = nextT;
+      setSimTimeSec(nextT);
+      const nextFrame = evaluateSimulationAt(simTrack, nextT);
+      if (simFollowCamera) {
+        setCamera(getFollowCameraForPoint(nextFrame.position, Math.max(cameraRef.current.zoom, 0.95)));
+      }
+    },
+    [getFollowCameraForPoint, route, simFollowCamera, simTrack]
+  );
+
+  const handleClearRoute = useCallback(() => {
+    setIsSimulating(false);
+    setSimPlaying(false);
+    setSimTimeSec(0);
+    setOrigin(null);
+    setDestination(null);
+    setPickMode(null);
+  }, []);
 
   if (view === 'home') {
     return (
@@ -473,8 +525,11 @@ export default function App() {
     );
   }
 
+  const mobileBottomOccupied =
+    isSimulating || Boolean(selectedBuilding) || Boolean(selectedCoord) || mode === 'directions';
+
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-slate-100 dark:bg-slate-950">
+    <main className="relative h-dvh w-screen overflow-hidden touch-none select-none bg-slate-100 dark:bg-slate-950">
       <MapCanvas
         mapData={mapData}
         camera={camera}
@@ -524,7 +579,7 @@ export default function App() {
           }
         }}
         onMapClickEmpty={handleMapClickEmpty}
-        onCursorMove={() => {}}
+        onCursorMove={setCursorCoord}
       />
 
       <SearchSidebar
@@ -532,6 +587,9 @@ export default function App() {
         mode={mode}
         onModeChange={(nextMode) => {
           setMode(nextMode);
+          if (nextMode === 'directions') {
+            setMobileSheetState('half');
+          }
           if (nextMode === 'directions' && !destination && (selectedBuilding || selectedCoord)) {
             if (selectedBuilding) {
               setDestination({
@@ -560,10 +618,12 @@ export default function App() {
         selectedCoord={selectedCoord}
         onSelectBuilding={(b, fly = true) => handleSelectBuilding(b, fly)}
         onSelectRoad={handleSelectRoad}
+        onSelectCoord={handleSelectCoordFromSearch}
         onClearSelection={() => {
           setSelectedBuilding(null);
           setSelectedCoord(null);
           setHighlightedRoadName(null);
+          setMobileSheetState('collapsed');
         }}
         origin={origin}
         destination={destination}
@@ -589,18 +649,15 @@ export default function App() {
           if (isSimulating) setSimFollowCamera(false);
           if (route) animateCameraTo(computeBoundsCamera(route.bounds), 420);
         }}
-        onClearRoute={() => {
-          setIsSimulating(false);
-          setSimPlaying(false);
-          setSimTimeSec(0);
-          setOrigin(null);
-          setDestination(null);
-          setPickMode(null);
-        }}
+        onClearRoute={handleClearRoute}
         isSimulating={isSimulating}
         activeStepIndex={simFrame ? simFrame.currentStepIndex : null}
         onStartSimulation={handleStartSimulation}
         onStopSimulation={handleStopSimulation}
+        isCollapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileSheetState={mobileSheetState}
+        onMobileSheetStateChange={setMobileSheetState}
       />
 
       {isSimulating && route && simFrame && simTrack && (
@@ -611,6 +668,7 @@ export default function App() {
           isPlaying={simPlaying}
           speedMultiplier={simSpeed}
           followCamera={simFollowCamera}
+          sidebarCollapsed={sidebarCollapsed}
           onTogglePlay={() => setSimPlaying((p) => !p)}
           onRestart={() => {
             stopAnimation();
@@ -643,8 +701,24 @@ export default function App() {
               setCamera(getFollowCameraForPoint(f.position, cameraRef.current.zoom));
             }
           }}
+          onPrevStep={() => jumpSimulationToStep(simFrame.currentStepIndex - 1)}
+          onNextStep={() => jumpSimulationToStep(simFrame.currentStepIndex + 1)}
           onStop={handleStopSimulation}
         />
+      )}
+
+      {/* Desktop Bottom-Left Live Cursor MC Coordinate Display */}
+      {cursorCoord && (
+        <div
+          className={`pointer-events-none hidden lg:flex fixed bottom-4 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-md text-xs transition-all duration-300 ${
+            sidebarCollapsed ? 'left-4' : 'left-[412px]'
+          }`}
+        >
+          <span className="text-slate-500 dark:text-slate-400 font-medium">MC 座標</span>
+          <span className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">
+            ({Math.round(cursorCoord.x)}, {Math.round(cursorCoord.z)})
+          </span>
+        </div>
       )}
 
       <MapControls
@@ -653,6 +727,9 @@ export default function App() {
         onLayersChange={setLayers}
         settings={settings}
         onChangeSettings={setSettings}
+        mobileBottomOccupied={mobileBottomOccupied}
+        hasActiveRoute={!isSimulating && !pickMode && Boolean(origin || destination || route)}
+        onResetNavigation={handleClearRoute}
         onZoomIn={() => {
           if (isSimulating && simPlaying) {
             simAutoZoomRef.current = Math.min(

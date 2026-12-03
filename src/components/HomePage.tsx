@@ -278,7 +278,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, [settings.isDark]);
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-6">
+    <div className="relative h-dvh w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-6">
       {/* Minimalist 2D Road & Cars Background Canvas */}
       <canvas
         ref={canvasRef}
@@ -287,7 +287,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       />
 
       {/* Centered Entry Card */}
-      <div className="relative z-10 w-full max-w-sm rounded-xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl px-7 py-8 text-center">
+      <div className="relative z-10 w-full max-w-sm rounded-2xl md:rounded-xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl px-7 py-8 text-center">
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
           維爾多地圖
         </h1>
@@ -299,7 +299,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <button
             type="button"
             onClick={onStart}
-            className="w-full h-11 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Navigation className="w-4 h-4 shrink-0" />
             <span>開始</span>
@@ -308,7 +308,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
-            className="w-full h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Settings className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>設定</span>
@@ -317,7 +317,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <button
             type="button"
             onClick={() => setChangelogOpen(true)}
-            className="w-full h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
           >
             <FileText className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>更新日誌</span>
@@ -327,7 +327,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Bottom-left Version Label */}
       <div className="pointer-events-none fixed bottom-4 left-5 z-10 font-mono-num text-xs font-medium text-slate-600 dark:text-slate-400">
-        版本: V0.1(正式測試版)
+        版本: V0.11(正式測試版)
       </div>
 
       <SettingsModal

@@ -16,6 +16,7 @@
     padding: 0;
     font-family: var(--font-sans);
     overscroll-behavior: none;
+    touch-action: none;
   }
 }
 
@@ -25,6 +26,11 @@
 }
 
 /* Subtle custom scrollbars for floating side panels */
+.custom-scrollbar {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;

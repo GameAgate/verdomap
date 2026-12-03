@@ -1,19 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Anchor,
   ArrowUpDown,
   Ban,
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Crosshair,
   MapPin,
   Navigation,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
+  RotateCcw,
   Route as RouteIcon,
   Search,
   Sparkles,
   Square,
+  Terminal,
   Wind,
   X,
 } from 'lucide-react';
@@ -27,7 +33,9 @@ import {
   RouteResult,
   VehicleId,
 } from '../types/map';
-import { findDistrictForPoint } from '../utils/geometry';
+import { findDistrictForPoint, parseCoordinateInput } from '../utils/geometry';
+
+export type MobileSheetState = 'collapsed' | 'half' | 'expanded';
 
 interface SearchSidebarProps {
   mapData: MapData;
@@ -37,6 +45,7 @@ interface SearchSidebarProps {
   selectedCoord: Point2D | null;
   onSelectBuilding: (b: MapBuilding, shouldFly?: boolean) => void;
   onSelectRoad: (roadName: string, center: Point2D) => void;
+  onSelectCoord: (pt: Point2D) => void;
   onClearSelection: () => void;
   origin: LocationTarget | null;
   destination: LocationTarget | null;
@@ -59,11 +68,15 @@ interface SearchSidebarProps {
   activeStepIndex: number | null;
   onStartSimulation: () => void;
   onStopSimulation: () => void;
+  isCollapsed: boolean;
+  onToggleCollapse: () => void;
+  mobileSheetState: MobileSheetState;
+  onMobileSheetStateChange: (state: MobileSheetState) => void;
 }
 
 interface SearchOption {
   id: string;
-  kind: 'building' | 'road';
+  kind: 'building' | 'road' | 'coord';
   title: string;
   subtitle: string;
   x: number;
@@ -87,6 +100,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   selectedCoord,
   onSelectBuilding,
   onSelectRoad,
+  onSelectCoord,
   onClearSelection,
   origin,
   destination,
@@ -109,41 +123,58 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   activeStepIndex,
   onStartSimulation,
   onStopSimulation,
+  isCollapsed,
+  onToggleCollapse,
+  mobileSheetState,
+  onMobileSheetStateChange,
 }) => {
   const isFlyMode = vehicles.includes('shiwa_fly');
 
   const handleToggleVehicle = (id: VehicleId) => {
     if (id === 'shiwa_fly') {
-      if (isFlyMode) {
-        onVehiclesChange(['pedestrian']);
-      } else {
-        onVehiclesChange(['shiwa_fly']);
-      }
+      onVehiclesChange(isFlyMode ? ['pedestrian'] : ['shiwa_fly']);
       return;
     }
     if (isFlyMode) {
       onVehiclesChange(id === 'pedestrian' ? ['pedestrian'] : ['pedestrian', id]);
       return;
     }
-    if (id === 'pedestrian') {
-      // 行人必選
-      return;
-    }
+    if (id === 'pedestrian') return;
     if (vehicles.includes(id)) {
       onVehiclesChange(vehicles.filter((v) => v !== id));
     } else {
       onVehiclesChange([...vehicles, id]);
     }
   };
+
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [mobileExpanded, setMobileExpanded] = useState(true);
+  const [copiedType, setCopiedType] = useState<'coord' | 'tp' | null>(null);
 
   // Direction field text inputs
   const [originInput, setOriginInput] = useState(origin?.label ?? '');
   const [destInput, setDestInput] = useState(destination?.label ?? '');
   const [activeDirField, setActiveDirField] = useState<'origin' | 'destination' | null>(null);
-  const activeStepRef = React.useRef<HTMLButtonElement | null>(null);
+  const activeStepRef = useRef<HTMLButtonElement | null>(null);
+
+  // Mobile Bottom Sheet touch drag state
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    dragging: boolean;
+    startY: number;
+    startHeight: number;
+    lastY: number;
+    lastTime: number;
+    moved: boolean;
+  }>({
+    dragging: false,
+    startY: 0,
+    startHeight: 0,
+    lastY: 0,
+    lastTime: 0,
+    moved: false,
+  });
+  const [dragHeightPx, setDragHeightPx] = useState<number | null>(null);
 
   useEffect(() => {
     setOriginInput(origin?.label ?? '');
@@ -154,21 +185,42 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   }, [destination]);
 
   useEffect(() => {
-    if (isSimulating && window.innerWidth < 640) {
-      setMobileExpanded(false);
-    }
-  }, [isSimulating]);
-
-  useEffect(() => {
     if (isSimulating && activeStepRef.current) {
       activeStepRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }, [activeStepIndex, isSimulating]);
 
+  const handleCopy = async (kind: 'coord' | 'tp', pt: Point2D) => {
+    const x = Math.round(pt.x);
+    const z = Math.round(pt.z);
+    const text = kind === 'tp' ? `/tp @s ${x} ~ ${z}` : `${x}, ${z}`;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setCopiedType(kind);
+      setTimeout(() => setCopiedType((cur) => (cur === kind ? null : cur)), 1800);
+    } catch {
+      // Ignore clipboard permission denial quietly
+    }
+  };
+
   // Precompute road midpoints grouped by road name
   const roadIndex = useMemo(() => {
     const nodeMap = new Map(mapData.nodes.map((n) => [n.id, n]));
-    const byName = new Map<string, { name: string; roadClass: string; sumX: number; sumZ: number; count: number }>();
+    const byName = new Map<
+      string,
+      { name: string; roadClass: string; sumX: number; sumZ: number; count: number }
+    >();
 
     for (const e of mapData.edges) {
       if (!e.name || e.name === '一般道路') continue;
@@ -200,7 +252,19 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
     if (!q) return [];
     const results: SearchOption[] = [];
 
-    // Buildings
+    const parsedCoord = parseCoordinateInput(query);
+    if (parsedCoord) {
+      const district = findDistrictForPoint(parsedCoord, mapData.districts) ?? '地圖座標';
+      results.push({
+        id: `coord_${parsedCoord.x}_${parsedCoord.z}`,
+        kind: 'coord',
+        title: `MC 座標 (${parsedCoord.x}, ${parsedCoord.z})`,
+        subtitle: `${district} · 移動至此座標`,
+        x: parsedCoord.x,
+        z: parsedCoord.z,
+      });
+    }
+
     const bMatches = mapData.buildings.filter((b) => {
       const style = getBuildingStyle(b.type);
       return (
@@ -222,7 +286,6 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
       });
     }
 
-    // Roads
     const rMatches = roadIndex.filter((r) => r.name.toLowerCase().includes(q));
     for (const r of rMatches.slice(0, 8)) {
       const rs = getRoadStyle(r.roadClass);
@@ -238,14 +301,23 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
     }
 
     return results;
-  }, [mapData.buildings, query, roadIndex]);
+  }, [mapData.buildings, mapData.districts, query, roadIndex]);
 
-  // Options for origin / destination picker dropdown
   const getLocationSuggestions = (inputText: string): LocationTarget[] => {
     const q = inputText.trim().toLowerCase();
     const list: LocationTarget[] = [];
 
-    // Sort teleport hubs & city halls first when query is empty
+    const parsedCoord = parseCoordinateInput(inputText);
+    if (parsedCoord) {
+      list.push({
+        kind: 'coord',
+        label: `座標 (${parsedCoord.x}, ${parsedCoord.z})`,
+        x: parsedCoord.x,
+        z: parsedCoord.z,
+        districtName: findDistrictForPoint(parsedCoord, mapData.districts) ?? undefined,
+      });
+    }
+
     const sorted = [...mapData.buildings].sort((a, b) => {
       const pa = getBuildingStyle(a.type).priority;
       const pb = getBuildingStyle(b.type).priority;
@@ -311,244 +383,483 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
     return null;
   };
 
-  return (
-    <aside className="pointer-events-none fixed inset-x-0 top-0 z-20 p-3 sm:p-4 sm:right-auto sm:w-[404px] flex flex-col gap-2.5 max-h-screen">
-      {/* Top Search Card or Directions Card */}
-      {mode === 'search' ? (
-        <div className="pointer-events-auto relative">
-          <div className="flex items-center gap-2 h-12 px-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg">
-            <Search className="w-4.5 h-4.5 text-slate-400 shrink-0" />
-            <input
-              type="text"
-              value={query}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && searchResults.length > 0) {
-                  const first = searchResults[0];
-                  if (first.kind === 'building' && first.building) {
-                    onSelectBuilding(first.building, true);
-                  } else if (first.kind === 'road' && first.roadName) {
-                    onSelectRoad(first.roadName, { x: first.x, z: first.z });
-                  }
-                  setSearchFocused(false);
-                }
+  const handleSelectSearchOption = (item: SearchOption) => {
+    if (item.kind === 'building' && item.building) {
+      onSelectBuilding(item.building, true);
+    } else if (item.kind === 'road' && item.roadName) {
+      onSelectRoad(item.roadName, { x: item.x, z: item.z });
+    } else if (item.kind === 'coord') {
+      onSelectCoord({ x: item.x, z: item.z });
+    }
+    setSearchFocused(false);
+  };
+
+  const handleSheetTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const currentHeight = sheetRef.current?.getBoundingClientRect().height ?? 320;
+    dragStateRef.current = {
+      dragging: true,
+      startY: e.touches[0].clientY,
+      startHeight: currentHeight,
+      lastY: e.touches[0].clientY,
+      lastTime: performance.now(),
+      moved: false,
+    };
+  };
+
+  const handleSheetTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const st = dragStateRef.current;
+    if (!st.dragging || e.touches.length !== 1) return;
+    const y = e.touches[0].clientY;
+    const deltaY = y - st.startY;
+    if (Math.abs(deltaY) > 6) {
+      st.moved = true;
+    }
+    st.lastY = y;
+    st.lastTime = performance.now();
+    const minH = 128;
+    const maxH = Math.round(window.innerHeight * 0.88);
+    const nextH = Math.max(minH, Math.min(maxH, st.startHeight - deltaY));
+    setDragHeightPx(nextH);
+  };
+
+  const handleSheetTouchEnd = () => {
+    const st = dragStateRef.current;
+    if (!st.dragging) return;
+    st.dragging = false;
+
+    if (!st.moved) {
+      // Tap on handle cycles states cleanly
+      setDragHeightPx(null);
+      onMobileSheetStateChange(
+        mobileSheetState === 'collapsed'
+          ? 'half'
+          : mobileSheetState === 'half'
+          ? 'expanded'
+          : 'collapsed'
+      );
+      return;
+    }
+
+    const vh = window.innerHeight;
+    const collapsedH = 144;
+    const halfH = Math.round(vh * 0.48);
+    const expandedH = Math.round(vh * 0.85);
+    const finalH = dragHeightPx ?? st.startHeight;
+    const deltaFromStart = finalH - st.startHeight;
+
+    let nextState: MobileSheetState = mobileSheetState;
+    if (Math.abs(deltaFromStart) > 42) {
+      if (deltaFromStart > 0) {
+        // Swiped up
+        nextState = finalH > (halfH + expandedH) * 0.48 ? 'expanded' : mobileSheetState === 'collapsed' ? 'half' : 'expanded';
+      } else {
+        // Swiped down
+        nextState = finalH < (collapsedH + halfH) * 0.52 ? 'collapsed' : mobileSheetState === 'expanded' ? 'half' : 'collapsed';
+      }
+    } else {
+      const dists: { s: MobileSheetState; d: number }[] = [
+        { s: 'collapsed', d: Math.abs(finalH - collapsedH) },
+        { s: 'half', d: Math.abs(finalH - halfH) },
+        { s: 'expanded', d: Math.abs(finalH - expandedH) },
+      ];
+      dists.sort((a, b) => a.d - b.d);
+      nextState = dists[0].s;
+    }
+
+    setDragHeightPx(null);
+    onMobileSheetStateChange(nextState);
+  };
+
+  const renderSearchBar = (capsule: boolean) => (
+    <div
+      className={`flex items-center gap-2 px-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg ${
+        capsule
+          ? 'h-11 min-h-[44px] rounded-full'
+          : 'h-12 min-h-[48px] md:min-h-[44px] rounded-xl lg:bg-slate-50 lg:dark:bg-slate-800/80 lg:shadow-sm'
+      }`}
+    >
+      <Search className="w-4 h-4 text-slate-400 shrink-0" />
+      <input
+        type="text"
+        value={query}
+        onFocus={() => setSearchFocused(true)}
+        onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && searchResults.length > 0) {
+            handleSelectSearchOption(searchResults[0]);
+          }
+        }}
+        placeholder={capsule ? '搜尋建築、道路或座標' : '搜尋建築、道路或 MC 座標 (如 120, -450)'}
+        className="flex-1 min-w-0 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+      />
+      {query && (
+        <button
+          type="button"
+          onClick={() => setQuery('')}
+          className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          title="清除搜尋"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      )}
+      <div className="h-5 w-px bg-slate-200 dark:bg-slate-700" />
+      <button
+        type="button"
+        onClick={() => {
+          onModeChange('directions');
+          onMobileSheetStateChange('half');
+        }}
+        className={`flex items-center gap-1.5 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          capsule ? 'min-h-[34px] rounded-full' : 'min-h-[36px] md:min-h-[38px] rounded-lg'
+        }`}
+        title="開啟路線規劃"
+      >
+        <Navigation className="w-3.5 h-3.5" />
+        <span>導航</span>
+      </button>
+    </div>
+  );
+
+  const renderAutocompleteDropdown = (extraClass = '') => {
+    if (!searchFocused || query.trim() === '') return null;
+    return (
+      <div
+        className={`rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden max-h-72 overflow-y-auto custom-scrollbar ${extraClass}`}
+      >
+        {searchResults.length === 0 ? (
+          <div className="px-4 py-5 text-center text-sm text-slate-500 dark:text-slate-400">
+            找不到符合「{query}」的地點或道路
+          </div>
+        ) : (
+          searchResults.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                handleSelectSearchOption(item);
               }}
-              placeholder="搜尋建築或道路名稱"
-              className="flex-1 min-w-0 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                title="清除搜尋"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              className="w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 border-b last:border-b-0 border-slate-100 dark:border-slate-800/80 transition-colors cursor-pointer"
+            >
+              <span className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-slate-600 dark:text-slate-300">
+                {item.kind === 'road' ? (
+                  <RouteIcon className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                ) : item.kind === 'coord' ? (
+                  <Crosshair className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                ) : (
+                  <MapPin
+                    className="w-4 h-4"
+                    style={{
+                      color: item.building ? getBuildingStyle(item.building.type).color : undefined,
+                    }}
+                  />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                  {item.title}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {item.subtitle}
+                </div>
+              </div>
+            </button>
+          ))
+        )}
+      </div>
+    );
+  };
+
+  const renderLocationDetailBody = (sheetStage?: MobileSheetState) => {
+    if (!selectedBuilding && !selectedCoord) return null;
+    const isCollapsedMobile = sheetStage === 'collapsed';
+    const x = activePoint ? Math.round(activePoint.x) : 0;
+    const z = activePoint ? Math.round(activePoint.z) : 0;
+
+    return (
+      <div className={sheetStage ? 'px-4 pb-4 flex flex-col gap-3' : 'p-4'}>
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base md:text-lg font-semibold text-slate-900 dark:text-slate-50 leading-snug truncate">
+              {selectedBuilding ? selectedBuilding.name : '地圖選取位置'}
+            </h2>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <span>{resolvedDistrict}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {selectedBuilding
+                  ? getBuildingStyle(selectedBuilding.type).label
+                  : '自訂地圖位置'}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClearSelection}
+            className="min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            title="關閉資訊卡片"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Half / Expanded / Desktop: Coordinates + Copy + Notes */}
+        {!isCollapsedMobile && (
+          <>
+            {activePoint && (
+              <div className="mt-1 md:mt-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/75 border border-slate-200/80 dark:border-slate-700/80 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">MC 座標 (X, Z)</span>
+                  <span className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">
+                    ({x}, {z})
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('coord', activePoint)}
+                    className="min-h-[44px] md:min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {copiedType === 'coord' ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                    <span>{copiedType === 'coord' ? '已複製座標' : '複製座標'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('tp', activePoint)}
+                    className="min-h-[44px] md:min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {copiedType === 'tp' ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Terminal className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                    <span>{copiedType === 'tp' ? '已複製指令' : '複製 /tp'}</span>
+                  </button>
+                </div>
+              </div>
             )}
-            <div className="h-5 w-px bg-slate-200 dark:bg-slate-700" />
+
+            <div className="md:mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {selectedBuilding?.notes ? selectedBuilding.notes : '此地點暫無額外備註說明。'}
+            </div>
+          </>
+        )}
+
+        {/* Primary Navigation Actions */}
+        <div className={sheetStage ? 'flex items-center gap-2' : 'mt-4 flex items-center gap-2'}>
+          <button
+            type="button"
+            onClick={() => {
+              const loc = toLocationTargetFromSelection();
+              if (loc) {
+                onDestinationChange(loc);
+                onModeChange('directions');
+                onMobileSheetStateChange('half');
+              }
+            }}
+            className="flex-1 min-h-[44px] flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Navigation className="w-4 h-4" />
+            <span>導航至此</span>
+          </button>
+          {!isCollapsedMobile && (
             <button
               type="button"
               onClick={() => {
-                onModeChange('directions');
-                setMobileExpanded(true);
+                const loc = toLocationTargetFromSelection();
+                if (loc) {
+                  onOriginChange(loc);
+                  onModeChange('directions');
+                  onMobileSheetStateChange('half');
+                }
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="開啟路線規劃"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Navigation className="w-3.5 h-3.5" />
-              <span>導航</span>
+              設為起點
             </button>
-          </div>
-
-          {/* Search Autocomplete Dropdown */}
-          {searchFocused && query.trim() !== '' && (
-            <div className="mt-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden max-h-72 overflow-y-auto custom-scrollbar">
-              {searchResults.length === 0 ? (
-                <div className="px-4 py-5 text-center text-sm text-slate-500 dark:text-slate-400">
-                  找不到符合「{query}」的地點或道路
-                </div>
-              ) : (
-                searchResults.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      if (item.kind === 'building' && item.building) {
-                        onSelectBuilding(item.building, true);
-                      } else if (item.kind === 'road' && item.roadName) {
-                        onSelectRoad(item.roadName, { x: item.x, z: item.z });
-                      }
-                      setSearchFocused(false);
-                    }}
-                    className="w-full flex items-center gap-3 px-3.5 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 border-b last:border-b-0 border-slate-100 dark:border-slate-800/80 transition-colors cursor-pointer"
-                  >
-                    <span className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 text-slate-600 dark:text-slate-300">
-                      {item.kind === 'road' ? (
-                        <RouteIcon className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                      ) : (
-                        <MapPin
-                          className="w-4 h-4"
-                          style={{
-                            color: item.building ? getBuildingStyle(item.building.type).color : undefined,
-                          }}
-                        />
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {item.title}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {item.subtitle}
-                      </div>
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* Location Detail Card */}
-          {(selectedBuilding || selectedCoord) && (
-            <div className="mt-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden">
-              <div className="p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50 leading-snug truncate">
-                      {selectedBuilding ? selectedBuilding.name : '地圖選取位置'}
-                    </h2>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                      <span>{resolvedDistrict}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {selectedBuilding
-                          ? getBuildingStyle(selectedBuilding.type).label
-                          : '自訂地圖位置'}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onClearSelection}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                    title="關閉資訊卡片"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Notes */}
-                <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {selectedBuilding?.notes ? selectedBuilding.notes : '此地點暫無額外備註說明。'}
-                </div>
-
-                {/* Primary Navigation Actions */}
-                <div className="mt-4 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const loc = toLocationTargetFromSelection();
-                      if (loc) {
-                        onDestinationChange(loc);
-                        onModeChange('directions');
-                        setMobileExpanded(true);
-                      }
-                    }}
-                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Navigation className="w-4 h-4" />
-                    <span>導航至此</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const loc = toLocationTargetFromSelection();
-                      if (loc) {
-                        onOriginChange(loc);
-                        onModeChange('directions');
-                        setMobileExpanded(true);
-                      }
-                    }}
-                    className="px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    設為起點
-                  </button>
-                </div>
-              </div>
-            </div>
           )}
         </div>
-      ) : (
-        /* Directions Panel */
-        <div className="pointer-events-auto flex flex-col rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden max-h-[calc(100vh-2rem)]">
-          {/* Header + Mode Switcher */}
-          <div className="px-4 pt-3.5 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Navigation className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  路線規劃與導航
-                </h2>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setMobileExpanded((v) => !v)}
-                  className="sm:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  title={mobileExpanded ? '收合面板' : '展開面板'}
-                >
-                  {mobileExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onStartPickMode(null);
-                    onModeChange('search');
-                  }}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                  title="返回搜尋"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+      </div>
+    );
+  };
 
-            {/* Route Preference Tabs */}
-            <div
-              className={`mt-2.5 grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 ${
-                isFlyMode ? 'opacity-50 pointer-events-none' : ''
-              }`}
+  const renderDirectionsBody = (sheetStage?: MobileSheetState) => {
+    const isCollapsedMobile = sheetStage === 'collapsed';
+    const isHalfMobile = sheetStage === 'half';
+
+    if (isCollapsedMobile) {
+      return (
+        <div className="px-4 pb-4 flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+              {route
+                ? `${route.origin.label} → ${route.destination.label}`
+                : '路線規劃與導航'}
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+              {route?.unreachable
+                ? route.needsBoat
+                  ? '請啟用「船隻」以對渡抵達'
+                  : '無法抵達目的地，不予導航'
+                : route
+                ? `${formatDuration(route.estimatedSeconds)} · 共 ${route.steps.length} 步`
+                : '上拉展開以設定起點與終點'}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {route && !route.unreachable && route.segments.length > 0 ? (
+              <button
+                type="button"
+                onClick={onStartSimulation}
+                className="min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>開始導航</span>
+              </button>
+            ) : route?.needsBoat ? (
+              <button
+                type="button"
+                onClick={() => handleToggleVehicle('boat')}
+                className="min-h-[44px] px-3.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              >
+                <Anchor className="w-3.5 h-3.5" />
+                <span>啟用船隻</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onMobileSheetStateChange('half')}
+                className="min-h-[44px] px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
+              >
+                設定路線
+              </button>
+            )}
+            {(origin || destination || route) && (
+              <button
+                type="button"
+                onClick={onClearRoute}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400"
+                title="重製導航（清除路線）"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onStartPickMode(null);
+                onModeChange('search');
+              }}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500"
+              title="返回搜尋"
             >
-              {(
-                [
-                  { id: 'fastest', label: '最快路徑' },
-                  { id: 'shortest', label: '最短距離' },
-                  { id: 'transit', label: '傳送優先' },
-                ] as { id: RoutePreference; label: string }[]
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => onPreferenceChange(tab.id)}
-                  className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                    preference === tab.id
-                      ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      );
+    }
 
-            {/* Vehicle Selection (Multi-select + Exclusive Fly Mode) */}
+    return (
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        {/* Header + Preference Tabs (Tablet/Desktop or Mobile Expanded/Half) */}
+        <div className="px-4 pt-2 md:pt-3.5 pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Navigation className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                路線規劃與導航
+              </h2>
+            </div>
+            <div className="flex items-center gap-1">
+              {(origin || destination || route) && (
+                <button
+                  type="button"
+                  onClick={onClearRoute}
+                  className="min-h-[44px] lg:min-h-[32px] px-2.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  title="重製導航並清除路線"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>重製導航</span>
+                </button>
+              )}
+              {sheetStage && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onMobileSheetStateChange(isHalfMobile ? 'expanded' : 'half')
+                  }
+                  className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-blue-600 dark:text-blue-400 flex items-center gap-1"
+                >
+                  {isHalfMobile ? (
+                    <>
+                      <span>更多設定</span>
+                      <ChevronUp className="w-4 h-4" />
+                    </>
+                  ) : (
+                    <>
+                      <span>半開</span>
+                      <ChevronDown className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onStartPickMode(null);
+                  onModeChange('search');
+                }}
+                className="min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="返回搜尋"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Route Preference Tabs — larger padding on Tablet/Mobile */}
+          <div
+            className={`mt-2 grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 ${
+              isFlyMode ? 'opacity-50 pointer-events-none' : ''
+            }`}
+          >
+            {(
+              [
+                { id: 'fastest', label: '最快路徑' },
+                { id: 'shortest', label: '最短距離' },
+                { id: 'transit', label: '傳送優先' },
+              ] as { id: RoutePreference; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onPreferenceChange(tab.id)}
+                className={`min-h-[44px] lg:min-h-[34px] py-2 lg:py-1.5 px-2 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  preference === tab.id
+                    ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Vehicle Selection & Avoidance — shown on Desktop/Tablet, and in Mobile Expanded */}
+          {!isHalfMobile && (
             <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1.5">
-                <span className="font-medium text-slate-700 dark:text-slate-300">載具選擇（複選）</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  載具選擇（複選）
+                </span>
                 <span>僅冰船可走高速公路</span>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -558,7 +869,12 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                     { id: 'ice_boat', label: '冰船', note: '僅高速公路' },
                     { id: 'horse', label: '馬匹', note: '禁高速公路' },
                     { id: 'pig', label: '豬隻', note: '禁高速公路' },
-                    { id: 'boat', label: '船隻', note: '對渡：費雪↔天童、斯和↔青野', span2: true },
+                    {
+                      id: 'boat',
+                      label: '船隻',
+                      note: '對渡：費雪↔天童、斯和↔青野',
+                      span2: true,
+                    },
                   ] as { id: VehicleId; label: string; note: string; span2?: boolean }[]
                 ).map((v) => {
                   const checked = vehicles.includes(v.id);
@@ -567,7 +883,9 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                       key={v.id}
                       type="button"
                       onClick={() => handleToggleVehicle(v.id)}
-                      className={`${v.span2 ? 'col-span-2' : ''} flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+                      className={`${
+                        v.span2 ? 'col-span-2' : ''
+                      } min-h-[44px] lg:min-h-[34px] flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
                         checked
                           ? v.id === 'ice_boat'
                             ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200'
@@ -602,7 +920,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
               <button
                 type="button"
                 onClick={() => handleToggleVehicle('shiwa_fly')}
-                className={`mt-1.5 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                className={`mt-1.5 w-full min-h-[44px] lg:min-h-[34px] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
                   isFlyMode
                     ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200'
                     : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -625,12 +943,11 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                 </span>
               </button>
 
-              {/* Road Avoidance Toggle */}
               <button
                 type="button"
                 onClick={() => onAvoidClosedRoadsChange(!avoidClosedRoads)}
                 disabled={isFlyMode}
-                className={`mt-1.5 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                className={`mt-1.5 w-full min-h-[44px] lg:min-h-[34px] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
                   isFlyMode ? 'opacity-50 pointer-events-none' : ''
                 } ${
                   avoidClosedRoads
@@ -656,333 +973,534 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                 </span>
               </button>
             </div>
-          </div>
+          )}
+        </div>
 
-          {mobileExpanded && (
-            <>
-              {/* Origin / Destination Pickers */}
-              <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 flex flex-col gap-2 min-w-0">
-                    {/* Origin Box */}
-                    <div className="relative">
-                      <div
-                        className={`flex items-center gap-2 h-10 px-2.5 rounded-lg border transition-colors ${
-                          pickMode === 'origin'
-                            ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/30'
-                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70'
-                        }`}
-                      >
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                        <input
-                          type="text"
-                          value={originInput}
-                          onFocus={() => setActiveDirField('origin')}
-                          onBlur={() => setTimeout(() => setActiveDirField(null), 180)}
-                          onChange={(e) => setOriginInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              const sug = getLocationSuggestions(originInput);
-                              if (sug.length > 0) {
-                                onOriginChange(sug[0]);
-                                setActiveDirField(null);
-                              }
-                            }
-                          }}
-                          placeholder="選擇起點或輸入建築名稱"
-                          className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onStartPickMode(pickMode === 'origin' ? null : 'origin')
+        {/* Scrollable Body (Origin/Dest + Summary + Steps) */}
+        <div className="flex-1 overflow-y-auto custom-scrollbar">
+          {/* Origin / Destination Pickers */}
+          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <div className="flex-1 flex flex-col gap-2 min-w-0">
+                {/* Origin Box */}
+                <div className="relative">
+                  <div
+                    className={`flex items-center gap-2 min-h-[44px] lg:h-10 px-2.5 rounded-lg border transition-colors ${
+                      pickMode === 'origin'
+                        ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/30'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70'
+                    }`}
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                    <input
+                      type="text"
+                      value={originInput}
+                      onFocus={() => setActiveDirField('origin')}
+                      onBlur={() => setTimeout(() => setActiveDirField(null), 180)}
+                      onChange={(e) => setOriginInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const sug = getLocationSuggestions(originInput);
+                          if (sug.length > 0) {
+                            onOriginChange(sug[0]);
+                            setActiveDirField(null);
                           }
-                          title="直接點擊地圖設定起點"
-                          className={`p-1 rounded transition-colors cursor-pointer ${
-                            pickMode === 'origin'
-                              ? 'bg-blue-600 text-white'
-                              : 'text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
-                          }`}
-                        >
-                          <Crosshair className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {activeDirField === 'origin' && (
-                        <div className="absolute left-0 right-0 top-11 z-30 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl max-h-52 overflow-y-auto custom-scrollbar">
-                          {getLocationSuggestions(originInput).map((loc, idx) => (
-                            <button
-                              key={`${loc.label}_${idx}`}
-                              type="button"
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                onOriginChange(loc);
-                                setActiveDirField(null);
-                              }}
-                              className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs border-b last:border-b-0 border-slate-100 dark:border-slate-800 cursor-pointer"
-                            >
-                              <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
-                                {loc.building?.type === 'teleport_hub' ? '✦ ' : ''}
-                                {loc.label}
-                              </span>
-                              <span className="text-slate-400 shrink-0">
-                                {loc.building ? getBuildingStyle(loc.building.type).label : ''}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Destination Box */}
-                    <div className="relative">
-                      <div
-                        className={`flex items-center gap-2 h-10 px-2.5 rounded-lg border transition-colors ${
-                          pickMode === 'destination'
-                            ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/30'
-                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70'
-                        }`}
-                      >
-                        <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                        <input
-                          type="text"
-                          value={destInput}
-                          onFocus={() => setActiveDirField('destination')}
-                          onBlur={() => setTimeout(() => setActiveDirField(null), 180)}
-                          onChange={(e) => setDestInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              const sug = getLocationSuggestions(destInput);
-                              if (sug.length > 0) {
-                                onDestinationChange(sug[0]);
-                                setActiveDirField(null);
-                              }
-                            }
-                          }}
-                          placeholder="選擇終點或輸入建築名稱"
-                          className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onStartPickMode(pickMode === 'destination' ? null : 'destination')
-                          }
-                          title="直接點擊地圖設定終點"
-                          className={`p-1 rounded transition-colors cursor-pointer ${
-                            pickMode === 'destination'
-                              ? 'bg-blue-600 text-white'
-                              : 'text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
-                          }`}
-                        >
-                          <Crosshair className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      {activeDirField === 'destination' && (
-                        <div className="absolute left-0 right-0 top-11 z-30 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl max-h-52 overflow-y-auto custom-scrollbar">
-                          {getLocationSuggestions(destInput).map((loc, idx) => (
-                            <button
-                              key={`${loc.label}_${idx}`}
-                              type="button"
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                onDestinationChange(loc);
-                                setActiveDirField(null);
-                              }}
-                              className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs border-b last:border-b-0 border-slate-100 dark:border-slate-800 cursor-pointer"
-                            >
-                              <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
-                                {loc.building?.type === 'teleport_hub' ? '✦ ' : ''}
-                                {loc.label}
-                              </span>
-                              <span className="text-slate-400 shrink-0">
-                                {loc.building ? getBuildingStyle(loc.building.type).label : ''}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                        }
+                      }}
+                      placeholder="起點建築或座標 (如 120, -450)"
+                      className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onStartPickMode(pickMode === 'origin' ? null : 'origin')
+                      }
+                      title="直接點擊地圖設定起點"
+                      className={`min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md transition-colors cursor-pointer ${
+                        pickMode === 'origin'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
+                      }`}
+                    >
+                      <Crosshair className="w-4 h-4" />
+                    </button>
                   </div>
 
-                  {/* Swap Origin / Dest Button */}
-                  <button
-                    type="button"
-                    onClick={onSwapLocations}
-                    className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-                    title="起終點互換"
+                  {activeDirField === 'origin' && (
+                    <div className="absolute left-0 right-0 top-12 z-30 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl max-h-52 overflow-y-auto custom-scrollbar">
+                      {getLocationSuggestions(originInput).map((loc, idx) => (
+                        <button
+                          key={`${loc.label}_${idx}`}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            onOriginChange(loc);
+                            setActiveDirField(null);
+                          }}
+                          className="w-full min-h-[44px] px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs border-b last:border-b-0 border-slate-100 dark:border-slate-800 cursor-pointer"
+                        >
+                          <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                            {loc.building?.type === 'teleport_hub' ? '✦ ' : ''}
+                            {loc.label}
+                          </span>
+                          <span className="text-slate-400 shrink-0">
+                            {loc.building ? getBuildingStyle(loc.building.type).label : '座標'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Destination Box */}
+                <div className="relative">
+                  <div
+                    className={`flex items-center gap-2 min-h-[44px] lg:h-10 px-2.5 rounded-lg border transition-colors ${
+                      pickMode === 'destination'
+                        ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/30'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70'
+                    }`}
                   >
-                    <ArrowUpDown className="w-4 h-4" />
-                  </button>
+                    <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                    <input
+                      type="text"
+                      value={destInput}
+                      onFocus={() => setActiveDirField('destination')}
+                      onBlur={() => setTimeout(() => setActiveDirField(null), 180)}
+                      onChange={(e) => setDestInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const sug = getLocationSuggestions(destInput);
+                          if (sug.length > 0) {
+                            onDestinationChange(sug[0]);
+                            setActiveDirField(null);
+                          }
+                        }
+                      }}
+                      placeholder="終點建築或座標 (如 120, -450)"
+                      className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onStartPickMode(pickMode === 'destination' ? null : 'destination')
+                      }
+                      title="直接點擊地圖設定終點"
+                      className={`min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md transition-colors cursor-pointer ${
+                        pickMode === 'destination'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-blue-600 dark:hover:text-blue-400'
+                      }`}
+                    >
+                      <Crosshair className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {activeDirField === 'destination' && (
+                    <div className="absolute left-0 right-0 top-12 z-30 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl max-h-52 overflow-y-auto custom-scrollbar">
+                      {getLocationSuggestions(destInput).map((loc, idx) => (
+                        <button
+                          key={`${loc.label}_${idx}`}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            onDestinationChange(loc);
+                            setActiveDirField(null);
+                          }}
+                          className="w-full min-h-[44px] px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs border-b last:border-b-0 border-slate-100 dark:border-slate-800 cursor-pointer"
+                        >
+                          <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
+                            {loc.building?.type === 'teleport_hub' ? '✦ ' : ''}
+                            {loc.label}
+                          </span>
+                          <span className="text-slate-400 shrink-0">
+                            {loc.building ? getBuildingStyle(loc.building.type).label : '座標'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Route Summary & Turn-by-Turn Steps */}
-              <div className="flex-1 overflow-y-auto custom-scrollbar">
-                {!origin || !destination ? (
-                  <div className="p-5 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-                    請在上方選擇建築名稱，或點擊輸入框旁的{' '}
-                    <Crosshair className="inline w-3.5 h-3.5 text-blue-600" /> 直接在地圖上點選起點與終點。
-                  </div>
-                ) : !route ? (
-                  <div className="p-5 text-center text-sm text-slate-500">
-                    正在計算最佳路線...
-                  </div>
-                ) : (
-                  <div>
-                    {/* Summary Banner */}
-                    <div className="px-4 py-3 bg-blue-50/70 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/50">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <div className="flex items-baseline gap-2">
-                          <span className="text-base font-bold text-blue-700 dark:text-blue-300">
-                            {formatDuration(route.estimatedSeconds)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={onFitRoute}
-                            className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                          >
-                            全覽路線
-                          </button>
-                          <span className="text-slate-300 dark:text-slate-700">·</span>
-                          <button
-                            type="button"
-                            onClick={onClearRoute}
-                            className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 cursor-pointer"
-                          >
-                            清除
-                          </button>
-                        </div>
-                      </div>
+              {/* Swap Origin / Dest Button */}
+              <button
+                type="button"
+                onClick={onSwapLocations}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                title="起終點互換"
+              >
+                <ArrowUpDown className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-                        <span>共 {route.steps.length} 個指引步驟</span>
-                        {route.walkDistance > 0 && (
-                          <>
-                            <span>·</span>
-                            <span>含步行接駁</span>
-                          </>
-                        )}
-                        {route.usedTeleport && (
-                          <>
-                            <span>·</span>
-                            <span className="text-purple-600 dark:text-purple-400 font-medium">
-                              含傳送 {route.teleportCount} 次
-                            </span>
-                          </>
-                        )}
-                        {route.usedFerry && (
-                          <>
-                            <span>·</span>
-                            <span className="text-cyan-700 dark:text-cyan-400 font-medium">
-                              含港口對渡 {route.ferryCount} 次
-                            </span>
-                          </>
-                        )}
-                      </div>
-
-                      {route.notice && (
-                        <div className="mt-2 text-xs text-amber-700 dark:text-amber-300 leading-snug">
-                          {route.notice}
-                        </div>
-                      )}
-
-                      {/* Simulated Navigation Primary Trigger */}
-                      {route.segments.length > 0 && (
-                        <div className="mt-2.5">
-                          {isSimulating ? (
-                            <button
-                              type="button"
-                              onClick={onStopSimulation}
-                              className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
-                            >
-                              <Square className="w-3.5 h-3.5 fill-current" />
-                              <span>停止模擬導航</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={onStartSimulation}
-                              className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-sm transition-colors cursor-pointer"
-                            >
-                              <Play className="w-3.5 h-3.5 fill-current" />
-                              <span>開始模擬導航</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
+          {/* Route Summary & Turn-by-Turn Steps */}
+          {!origin || !destination ? (
+            <div className="p-5 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+              請輸入建築或 MC 座標，或點擊{' '}
+              <Crosshair className="inline w-3.5 h-3.5 text-blue-600" /> 在地圖上點選起點與終點。
+            </div>
+          ) : !route ? (
+            <div className="p-5 text-center text-sm text-slate-500">
+              正在計算最佳路線...
+            </div>
+          ) : route.unreachable ? (
+            <div className="p-4">
+              <div
+                className={`rounded-xl border p-4 ${
+                  route.needsBoat
+                    ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/70'
+                    : 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800/70'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {route.needsBoat ? (
+                    <Anchor className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={`text-sm font-semibold ${
+                        route.needsBoat
+                          ? 'text-amber-900 dark:text-amber-100'
+                          : 'text-rose-900 dark:text-rose-100'
+                      }`}
+                    >
+                      {route.needsBoat
+                        ? '請啟用船隻'
+                        : '無法抵達目的地，不予導航'}
                     </div>
+                    <p
+                      className={`mt-1 text-xs leading-relaxed ${
+                        route.needsBoat
+                          ? 'text-amber-800 dark:text-amber-200'
+                          : 'text-rose-800 dark:text-rose-200'
+                      }`}
+                    >
+                      {route.notice}
+                    </p>
+                  </div>
+                </div>
 
-                    {/* Turn-by-turn Steps */}
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                      {route.steps.map((step, index) => {
-                        const isActiveStep = isSimulating && activeStepIndex === index;
-                        return (
-                          <button
-                            key={step.id}
-                            ref={isActiveStep ? activeStepRef : undefined}
-                            type="button"
-                            onClick={() => onFocusPoint(step.focusPoint, 1.35)}
-                            className={`w-full px-4 py-3 text-left transition-colors flex items-start gap-3 cursor-pointer ${
-                              isActiveStep
-                                ? 'bg-blue-50/90 dark:bg-blue-950/50'
-                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                            }`}
-                          >
-                            <span
-                              className={`mt-0.5 w-6 h-6 rounded-md flex items-center justify-center text-xs font-semibold shrink-0 ${
-                                isActiveStep
-                                  ? 'bg-blue-600 text-white'
-                                  : step.kind === 'teleport'
-                                  ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300'
-                                  : step.kind === 'ferry'
-                                  ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-300'
-                                  : step.kind === 'fly'
-                                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300'
-                                  : step.kind === 'walk'
-                                  ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                                  : 'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
-                              }`}
-                            >
-                              {step.kind === 'teleport' ? (
-                                <Sparkles className="w-3.5 h-3.5" />
-                              ) : step.kind === 'ferry' ? (
-                                <Anchor className="w-3.5 h-3.5" />
-                              ) : step.kind === 'fly' ? (
-                                <Wind className="w-3.5 h-3.5" />
-                              ) : (
-                                index + 1
-                              )}
-                            </span>
-                            <div className="flex-1 min-w-0">
-                              <div
-                                className={`text-xs sm:text-sm leading-snug ${
-                                  isActiveStep
-                                    ? 'font-semibold text-blue-900 dark:text-blue-100'
-                                    : 'text-slate-800 dark:text-slate-100'
-                                }`}
-                              >
-                                {step.instruction}
-                              </div>
-                              <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
-                                <span>{step.turnLabel}</span>
-                                <span>·</span>
-                                <span>{step.directionLabel}</span>
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {route.needsBoat && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleVehicle('boat')}
+                      className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Anchor className="w-4 h-4" />
+                      <span>立即啟用船隻</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClearRoute}
+                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>重製導航（清除路線）</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div>
+              {/* Summary Banner */}
+              <div className="px-4 py-3 bg-blue-50/70 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/50">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <span className="text-base font-bold text-blue-700 dark:text-blue-300">
+                      {formatDuration(route.estimatedSeconds)}
+                    </span>
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                      ({Math.round(route.totalDistance)} 格)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onFitRoute}
+                      className="min-h-[36px] px-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      全覽路線
+                    </button>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <button
+                      type="button"
+                      onClick={onClearRoute}
+                      className="min-h-[36px] px-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                    >
+                      清除路線
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                  <span>共 {route.steps.length} 個指引步驟</span>
+                  {route.walkDistance > 0 && (
+                    <>
+                      <span>·</span>
+                      <span>含步行接駁</span>
+                    </>
+                  )}
+                  {route.usedTeleport && (
+                    <>
+                      <span>·</span>
+                      <span className="text-purple-600 dark:text-purple-400 font-medium">
+                        含傳送 {route.teleportCount} 次
+                      </span>
+                    </>
+                  )}
+                  {route.usedFerry && (
+                    <>
+                      <span>·</span>
+                      <span className="text-cyan-700 dark:text-cyan-400 font-medium">
+                        含港口對渡 {route.ferryCount} 次
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {route.notice && (
+                  <div className="mt-2 text-xs text-amber-700 dark:text-amber-300 leading-snug">
+                    {route.notice}
+                  </div>
+                )}
+
+                {route.segments.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {isSimulating ? (
+                      <button
+                        type="button"
+                        onClick={onStopSimulation}
+                        className="flex-1 min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+                      >
+                        <Square className="w-3.5 h-3.5 fill-current" />
+                        <span>停止模擬導航</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onStartSimulation}
+                        className="flex-1 min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-sm transition-colors cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>開始模擬導航</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onClearRoute}
+                      className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                      title="重製導航並清除路線"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>清除路線</span>
+                    </button>
+                    {isHalfMobile && (
+                      <button
+                        type="button"
+                        onClick={() => onMobileSheetStateChange('expanded')}
+                        className="min-h-[44px] px-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 text-xs font-medium shrink-0"
+                      >
+                        轉彎指引
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
-            </>
+
+              {/* Turn-by-turn Steps — shown on Desktop/Tablet or Mobile Expanded */}
+              {!isHalfMobile && (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {route.steps.map((step, index) => {
+                    const isActiveStep = isSimulating && activeStepIndex === index;
+                    return (
+                      <button
+                        key={step.id}
+                        ref={isActiveStep ? activeStepRef : undefined}
+                        type="button"
+                        onClick={() => onFocusPoint(step.focusPoint, 1.35)}
+                        className={`w-full min-h-[52px] px-4 py-3 text-left transition-colors flex items-start gap-3 cursor-pointer ${
+                          isActiveStep
+                            ? 'bg-blue-50/90 dark:bg-blue-950/50'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 w-6 h-6 rounded-md flex items-center justify-center text-xs font-semibold shrink-0 ${
+                            isActiveStep
+                              ? 'bg-blue-600 text-white'
+                              : step.kind === 'teleport'
+                              ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300'
+                              : step.kind === 'ferry'
+                              ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-300'
+                              : step.kind === 'fly'
+                              ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300'
+                              : step.kind === 'walk'
+                              ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                              : 'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
+                          }`}
+                        >
+                          {step.kind === 'teleport' ? (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          ) : step.kind === 'ferry' ? (
+                            <Anchor className="w-3.5 h-3.5" />
+                          ) : step.kind === 'fly' ? (
+                            <Wind className="w-3.5 h-3.5" />
+                          ) : (
+                            index + 1
+                          )}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div
+                            className={`text-xs sm:text-sm leading-snug ${
+                              isActiveStep
+                                ? 'font-semibold text-blue-900 dark:text-blue-100'
+                                : 'text-slate-800 dark:text-slate-100'
+                            }`}
+                          >
+                            {step.instruction}
+                          </div>
+                          <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+                            <span>{step.turnLabel}</span>
+                            <span>·</span>
+                            <span>{step.directionLabel}</span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const hasMobileSheet =
+    !isSimulating && (Boolean(selectedBuilding) || Boolean(selectedCoord) || mode === 'directions');
+
+  const mobileSheetHeightStyle: React.CSSProperties | undefined = dragHeightPx
+    ? { height: `${dragHeightPx}px` }
+    : mobileSheetState === 'collapsed'
+    ? { height: '144px' }
+    : mobileSheetState === 'half'
+    ? { height: '48dvh' }
+    : { height: '85dvh' };
+
+  return (
+    <>
+      {/* ================= MOBILE (< 768px) ================= */}
+      {!isSimulating && (
+        <div className="md:hidden">
+          {/* Top Capsule Search Bar (leaves space on right for circular Layer + Settings buttons) */}
+          {mode === 'search' && (
+            <div className="fixed top-3 left-3 right-[108px] z-20">
+              {renderSearchBar(true)}
+              {renderAutocompleteDropdown('mt-2 fixed left-3 right-3 z-30')}
+            </div>
+          )}
+
+          {/* 3-Stage Draggable Bottom Sheet */}
+          {hasMobileSheet && (
+            <div
+              ref={sheetRef}
+              style={mobileSheetHeightStyle}
+              className={`fixed inset-x-0 bottom-0 z-30 rounded-t-2xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shadow-[0_-10px_30px_rgba(0,0,0,0.16)] flex flex-col overflow-hidden ${
+                dragHeightPx !== null ? '' : 'transition-[height] duration-200 ease-out'
+              }`}
+            >
+              {/* Drag Handle Bar */}
+              <div
+                onTouchStart={handleSheetTouchStart}
+                onTouchMove={handleSheetTouchMove}
+                onTouchEnd={handleSheetTouchEnd}
+                onClick={() => {
+                  // Fallback click for desktop devtools mouse testing
+                  if (!dragStateRef.current.moved) {
+                    onMobileSheetStateChange(
+                      mobileSheetState === 'collapsed'
+                        ? 'half'
+                        : mobileSheetState === 'half'
+                        ? 'expanded'
+                        : 'collapsed'
+                    );
+                  }
+                }}
+                className="touch-none select-none py-3 px-4 flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing"
+                aria-label="拖曳或點擊調整面板高度"
+              >
+                <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />
+              </div>
+
+              {mode === 'directions' ? (
+                renderDirectionsBody(mobileSheetState)
+              ) : (
+                <div className="flex-1 overflow-y-auto custom-scrollbar">
+                  {renderLocationDetailBody(mobileSheetState)}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}
-    </aside>
+
+      {/* ================= TABLET (768px-1023px) & DESKTOP (>=1024px) ================= */}
+      <div className="hidden md:block">
+        {/* Desktop Sidebar Collapse / Expand Toggle Button */}
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          className={`hidden lg:flex fixed top-4 z-20 min-h-[44px] px-3 items-center gap-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 shadow-lg text-xs font-medium transition-all duration-300 cursor-pointer ${
+            isCollapsed ? 'left-4' : 'left-[408px]'
+          }`}
+          title={isCollapsed ? '展開側邊欄' : '收合側邊欄'}
+        >
+          {isCollapsed ? (
+            <>
+              <PanelLeftOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span>展開導航欄</span>
+            </>
+          ) : (
+            <PanelLeftClose className="w-4 h-4" />
+          )}
+        </button>
+
+        {/* Adaptive Panel: Tablet Translucent Floating Card (340px) vs Desktop Full-Height Fixed Sidebar (396px) */}
+        <aside
+          className={`fixed z-20 flex flex-col transition-transform duration-300
+            md:top-4 md:left-4 md:w-[340px] md:max-h-[calc(100vh-2rem)]
+            lg:top-0 lg:left-0 lg:bottom-0 lg:w-[396px] lg:max-h-screen lg:bg-white lg:dark:bg-slate-900 lg:border-r lg:border-slate-200 lg:dark:border-slate-800 lg:shadow-2xl
+            ${isCollapsed ? 'lg:-translate-x-full lg:pointer-events-none' : 'lg:translate-x-0'}
+          `}
+        >
+          {mode === 'search' ? (
+            <div className="flex flex-col min-h-0 gap-2.5 lg:p-4 lg:gap-3 lg:h-full lg:overflow-y-auto custom-scrollbar">
+              {/* Tablet translucent wrapper vs Desktop clean top */}
+              <div className="relative md:rounded-2xl md:bg-white/88 md:dark:bg-slate-900/88 md:backdrop-blur-md md:border md:border-slate-200/90 md:dark:border-slate-700/80 md:shadow-xl md:p-2 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none lg:border-0 lg:shadow-none">
+                {renderSearchBar(false)}
+                {renderAutocompleteDropdown('mt-1.5')}
+              </div>
+
+              {(selectedBuilding || selectedCoord) && (
+                <div className="rounded-2xl md:bg-white/88 md:dark:bg-slate-900/88 md:backdrop-blur-md lg:bg-white lg:dark:bg-slate-900 lg:backdrop-blur-none border border-slate-200/90 dark:border-slate-800 shadow-lg overflow-hidden">
+                  {renderLocationDetailBody()}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col flex-1 min-h-0 rounded-2xl md:bg-white/88 md:dark:bg-slate-900/88 md:backdrop-blur-md md:border md:border-slate-200/90 md:dark:border-slate-700/80 md:shadow-xl lg:rounded-none lg:border-0 lg:shadow-none lg:bg-white lg:dark:bg-slate-900 lg:backdrop-blur-none overflow-hidden">
+              {renderDirectionsBody()}
+            </div>
+          )}
+        </aside>
+      </div>
+    </>
   );
 };

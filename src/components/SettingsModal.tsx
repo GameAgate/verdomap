@@ -83,7 +83,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
           <button
             type="button"
             onClick={() => onChangeSettings({ ...settings, isDark: false })}
-            className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] lg:min-h-[34px] flex items-center justify-center gap-1.5 py-2 lg:py-1.5 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               !settings.isDark
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -95,7 +95,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
           <button
             type="button"
             onClick={() => onChangeSettings({ ...settings, isDark: true })}
-            className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] lg:min-h-[34px] flex items-center justify-center gap-1.5 py-2 lg:py-1.5 px-3 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               settings.isDark
                 ? 'bg-slate-700 text-slate-100 shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -209,7 +209,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[44px] lg:min-h-[36px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
             <span>重新匯入 JSON</span>
@@ -221,7 +221,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
               onResetDefaultMap();
               onAfterAction?.();
             }}
-            className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[44px] lg:min-h-[36px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>恢復預設地圖資料</span>
@@ -234,7 +234,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
                 onBackToHome();
                 onAfterAction?.();
               }}
-              className="w-full flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full min-h-[44px] lg:min-h-[36px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
             >
               <Home className="w-3.5 h-3.5 shrink-0" />
               <span>返回主頁面</span>

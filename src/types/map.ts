@@ -175,6 +175,8 @@ export interface RouteResult {
   estimatedSeconds: number;
   usedTeleport: boolean;
   usedFerry?: boolean;
+  unreachable?: boolean;
+  needsBoat?: boolean;
   notice?: string;
   bounds: {
     minX: number;

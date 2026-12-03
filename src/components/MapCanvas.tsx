@@ -13,6 +13,7 @@ import {
   getDistrictPolygon,
   getPolygonCentroid,
   isPointInBuilding,
+  projectPointOnSegment,
 } from '../utils/geometry';
 import { SimulationFrame } from '../utils/simulation';
 
@@ -79,6 +80,14 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [hoveredBuildingId, setHoveredBuildingId] = useState<string | null>(null);
+  const [hoverTooltip, setHoverTooltip] = useState<{
+    title: string;
+    subtitle: string;
+    sx: number;
+    sy: number;
+    containerW: number;
+    containerH: number;
+  } | null>(null);
 
   // Drag / pinch state refs
   const dragRef = useRef<{
@@ -165,6 +174,44 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       return null;
     },
     [camera.zoom, layers.buildingTypes, pointBuildings, sortedRectBuildings]
+  );
+
+  const hitTestRoad = useCallback(
+    (worldPt: Point2D): MapEdge | null => {
+      const hitRadiusWorld = Math.max(4, 11 / camera.zoom);
+      let bestEdge: MapEdge | null = null;
+      let bestScore = Infinity;
+
+      for (const edge of mapData.edges) {
+        const cls = edge.roadClass || 'local';
+        if (layers.roadClasses[cls] === false) continue;
+        const a = nodeById.get(edge.fromNodeId);
+        const b = nodeById.get(edge.toNodeId);
+        if (!a || !b) continue;
+
+        const minX = Math.min(a.x, b.x) - hitRadiusWorld;
+        const maxX = Math.max(a.x, b.x) + hitRadiusWorld;
+        const minZ = Math.min(a.z, b.z) - hitRadiusWorld;
+        const maxZ = Math.max(a.z, b.z) + hitRadiusWorld;
+        if (worldPt.x < minX || worldPt.x > maxX || worldPt.z < minZ || worldPt.z > maxZ) {
+          continue;
+        }
+
+        const proj = projectPointOnSegment(worldPt, a, b);
+        if (proj.distance <= hitRadiusWorld) {
+          // Slightly prefer higher-tier roads when overlapping
+          const tierBias = getRoadStyle(cls).order * 0.4;
+          const score = proj.distance - tierBias;
+          if (score < bestScore) {
+            bestScore = score;
+            bestEdge = edge;
+          }
+        }
+      }
+
+      return bestEdge;
+    },
+    [camera.zoom, layers.roadClasses, mapData.edges, nodeById]
   );
 
   // Canvas draw loop
@@ -1111,6 +1158,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         dragRef.current.moved = true;
       }
       if (dragRef.current.moved) {
+        setHoverTooltip(null);
         onCameraChange({
           x: dragRef.current.camStartX - dx / camera.zoom,
           z: dragRef.current.camStartZ - dy / camera.zoom,
@@ -1121,10 +1169,36 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     }
 
     if (!pickMode) {
-      const hit = hitTestBuilding(worldPt);
-      setHoveredBuildingId(hit ? hit.id : null);
+      const hitB = hitTestBuilding(worldPt);
+      if (hitB) {
+        setHoveredBuildingId(hitB.id);
+        setHoverTooltip({
+          title: hitB.name,
+          subtitle: `${getBuildingStyle(hitB.type).label} · (${Math.round(hitB.x)}, ${Math.round(hitB.z)})`,
+          sx,
+          sy,
+          containerW: rect.width,
+          containerH: rect.height,
+        });
+      } else {
+        setHoveredBuildingId(null);
+        const hitR = hitTestRoad(worldPt);
+        if (hitR) {
+          setHoverTooltip({
+            title: hitR.name || '未命名道路',
+            subtitle: getRoadStyle(hitR.roadClass).label,
+            sx,
+            sy,
+            containerW: rect.width,
+            containerH: rect.height,
+          });
+        } else {
+          setHoverTooltip(null);
+        }
+      }
     } else {
       setHoveredBuildingId(null);
+      setHoverTooltip(null);
     }
   };
 
@@ -1233,6 +1307,19 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (pinchRef.current.active && e.touches.length < 2) {
       pinchRef.current.active = false;
+      // Seamlessly hand over to single-finger pan if 1 finger remains on screen
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        dragRef.current = {
+          active: true,
+          startX: t.clientX,
+          startY: t.clientY,
+          camStartX: camera.x,
+          camStartZ: camera.z,
+          moved: true,
+        };
+        return;
+      }
     }
     if (dragRef.current.active && e.touches.length === 0) {
       const wasMoved = dragRef.current.moved;
@@ -1261,7 +1348,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     : 'cursor-grab active:cursor-grabbing';
 
   return (
-    <div ref={containerRef} className="relative w-full h-full overflow-hidden">
+    <div ref={containerRef} className="relative w-full h-full overflow-hidden touch-none">
       <canvas
         ref={canvasRef}
         className={`block w-full h-full touch-none ${cursorClass}`}
@@ -1271,6 +1358,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         onMouseLeave={() => {
           dragRef.current.active = false;
           setHoveredBuildingId(null);
+          setHoverTooltip(null);
           onCursorMove(null);
         }}
         onWheel={handleWheel}
@@ -1279,8 +1367,24 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         onTouchEnd={handleTouchEnd}
       />
 
+      {/* Desktop Hover Tooltip */}
+      {hoverTooltip && (
+        <div
+          className="hidden lg:block pointer-events-none fixed z-30 px-2.5 py-1.5 rounded-lg bg-slate-900/92 dark:bg-slate-800/95 text-white shadow-lg border border-white/10 max-w-[240px]"
+          style={{
+            left: Math.min(hoverTooltip.containerW - 190, hoverTooltip.sx + 14),
+            top: Math.max(12, hoverTooltip.sy - 46),
+          }}
+        >
+          <div className="text-xs font-semibold truncate">{hoverTooltip.title}</div>
+          <div className="text-[10px] text-slate-300 font-mono-num truncate">
+            {hoverTooltip.subtitle}
+          </div>
+        </div>
+      )}
+
       {pickMode && (
-        <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg bg-slate-900/90 text-white text-sm font-medium shadow-lg border border-white/15 whitespace-nowrap">
+        <div className="pointer-events-none absolute top-16 md:top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg bg-slate-900/90 text-white text-xs sm:text-sm font-medium shadow-lg border border-white/15 whitespace-nowrap">
           {pickMode === 'origin' ? '請點擊地圖選擇「起點」位置' : '請點擊地圖選擇「終點」位置'}
         </div>
       )}

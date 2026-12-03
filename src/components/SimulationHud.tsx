@@ -2,6 +2,8 @@ import React from 'react';
 import {
   Anchor,
   ArrowUp,
+  ChevronLeft,
+  ChevronRight,
   CornerUpLeft,
   CornerUpRight,
   Flag,
@@ -25,11 +27,14 @@ interface SimulationHudProps {
   isPlaying: boolean;
   speedMultiplier: 0.5 | 1 | 2 | 4;
   followCamera: boolean;
+  sidebarCollapsed?: boolean;
   onTogglePlay: () => void;
   onRestart: () => void;
   onCycleSpeed: () => void;
   onToggleFollow: () => void;
   onSeekRatio: (ratio: number) => void;
+  onPrevStep: () => void;
+  onNextStep: () => void;
   onStop: () => void;
 }
 
@@ -61,11 +66,14 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
   isPlaying,
   speedMultiplier,
   followCamera,
+  sidebarCollapsed = false,
   onTogglePlay,
   onRestart,
   onCycleSpeed,
   onToggleFollow,
   onSeekRatio,
+  onPrevStep,
+  onNextStep,
   onStop,
 }) => {
   const currentStep = route.steps[frame.currentStepIndex] ?? route.steps[0];
@@ -73,14 +81,26 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
     frame.currentStepIndex + 1 < route.steps.length
       ? route.steps[frame.currentStepIndex + 1]
       : null;
+  const hasPrevStep = frame.currentStepIndex > 0;
+  const hasNextStep = frame.currentStepIndex + 1 < route.steps.length;
+
+  const desktopLeftClass = sidebarCollapsed
+    ? 'lg:left-44 lg:right-48'
+    : 'lg:left-[472px] lg:right-48';
+
+  const desktopBottomLeftClass = sidebarCollapsed
+    ? 'lg:left-40 lg:right-20'
+    : 'lg:left-[412px] lg:right-20';
 
   return (
     <>
-      {/* Top Maneuver Banner + Road Sign Auxiliary Display */}
-      <div className="pointer-events-none fixed inset-x-0 top-16 sm:top-4 sm:left-[420px] sm:right-40 z-20 flex flex-col items-center gap-2 px-3">
-        <div className="pointer-events-auto w-full max-w-md rounded-xl bg-emerald-700 dark:bg-emerald-800 text-white shadow-xl border border-emerald-600/60 overflow-hidden">
-          <div className="px-4 py-3 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-lg bg-emerald-800/80 dark:bg-emerald-900/80 flex items-center justify-center shrink-0">
+      {/* Top Maneuver Banner + Prev/Next Step Controls + Road Sign Auxiliary Display */}
+      <div
+        className={`pointer-events-none fixed inset-x-0 top-16 md:top-4 md:left-[368px] md:right-48 ${desktopLeftClass} z-20 flex flex-col items-center gap-2 px-3`}
+      >
+        <div className="pointer-events-auto w-full max-w-md rounded-2xl md:rounded-xl bg-emerald-700 dark:bg-emerald-800 text-white shadow-xl border border-emerald-600/60 overflow-hidden">
+          <div className="px-3 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2.5 sm:gap-3">
+            <div className="w-11 h-11 rounded-xl bg-emerald-800/80 dark:bg-emerald-900/80 flex items-center justify-center shrink-0">
               {frame.finished ? (
                 <Flag className="w-6 h-6 text-emerald-200" />
               ) : (
@@ -101,6 +121,30 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
                   : currentStep?.roadName || currentStep?.instruction || '沿路線前進'}
               </div>
             </div>
+
+            {/* Step Prev / Next Thumb Buttons (>= 44px on mobile) */}
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={onPrevStep}
+                disabled={!hasPrevStep}
+                className="min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] rounded-xl bg-emerald-800/70 hover:bg-emerald-800 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                title="上一步指引"
+                aria-label="上一步指引"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={onNextStep}
+                disabled={!hasNextStep}
+                className="min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] rounded-xl bg-emerald-800/70 hover:bg-emerald-800 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                title="下一步指引"
+                aria-label="下一步指引"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {!frame.finished && nextStep && (
@@ -115,7 +159,7 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
 
         {/* Highway Exit Overhead Sign (Green) */}
         {!frame.finished && roadSign?.mode === 'highway' && roadSign.highway && (
-          <div className="pointer-events-auto w-full max-w-md rounded-lg bg-emerald-900 dark:bg-emerald-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
+          <div className="pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg bg-emerald-900 dark:bg-emerald-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
             <div className="px-3.5 py-1.5 bg-emerald-950/55 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] font-medium text-emerald-100">
               <span className="truncate">{roadSign.highway.highwayName}</span>
               <span className="shrink-0">出口預告路牌</span>
@@ -159,7 +203,7 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
 
         {/* Surface Road Intersection Sign (Blue) */}
         {!frame.finished && roadSign?.mode === 'intersection' && roadSign.intersection && (
-          <div className="pointer-events-auto w-full max-w-md rounded-lg bg-blue-800 dark:bg-blue-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
+          <div className="pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg bg-blue-800 dark:bg-blue-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
             <div className="px-3.5 py-1.5 bg-blue-900/60 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] text-blue-100">
               <span className="truncate">行駛：{roadSign.intersection.currentRoadName}</span>
               <span className="shrink-0">路口路牌</span>
@@ -181,26 +225,34 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
         )}
       </div>
 
-      {/* Bottom Playback Dock */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 sm:left-[420px] sm:right-20 z-20 flex flex-col items-center gap-2 px-3">
+      {/* Bottom Compact Status & Playback Dock */}
+      <div
+        className={`pointer-events-none fixed inset-x-0 bottom-3 md:bottom-4 md:left-[368px] md:right-20 ${desktopBottomLeftClass} z-20 flex flex-col items-center gap-2 px-3`}
+      >
         {!followCamera && (
           <button
             type="button"
             onClick={onToggleFollow}
-            className="pointer-events-auto flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 text-xs font-semibold shadow-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="pointer-events-auto min-h-[44px] flex items-center gap-1.5 px-4 py-2 rounded-full md:rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 text-xs font-semibold shadow-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
-            <LocateFixed className="w-3.5 h-3.5" />
+            <LocateFixed className="w-4 h-4" />
             <span>重新置中視角</span>
           </button>
         )}
 
-        <div className="pointer-events-auto w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl px-4 py-3">
-          {/* Top row: ETA & progress percentage */}
+        <div className="pointer-events-auto w-full max-w-md rounded-2xl md:rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl px-4 py-3">
+          {/* Top row: Total Distance, Remaining Duration & Progress */}
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
-              {formatRemainingDuration(frame.remainingEstimatedSeconds)}
-            </span>
-            <span className="font-mono-num text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {formatRemainingDuration(frame.remainingEstimatedSeconds)}
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span className="font-medium text-slate-600 dark:text-slate-300 shrink-0">
+                總距離 {Math.round(route.totalDistance)} 格
+              </span>
+            </div>
+            <span className="font-mono-num text-slate-500 dark:text-slate-400 shrink-0">
               {Math.round(frame.progressRatio * 100)}%
             </span>
           </div>
@@ -214,31 +266,31 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
               value={Math.round(frame.progressRatio * 1000)}
               onChange={(e) => onSeekRatio(Number(e.target.value) / 1000)}
               aria-label="模擬導航進度"
-              className="w-full h-1.5 accent-blue-600 cursor-pointer"
+              className="w-full h-2 accent-blue-600 cursor-pointer"
             />
           </div>
 
-          {/* Controls row */}
+          {/* Controls row (>= 44px buttons for one-handed mobile use) */}
           <div className="mt-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={frame.finished ? onRestart : onTogglePlay}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer"
+                className="min-h-[44px] lg:min-h-[36px] flex items-center gap-1.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer"
               >
                 {frame.finished ? (
                   <>
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <RotateCcw className="w-4 h-4" />
                     <span>重播</span>
                   </>
                 ) : isPlaying ? (
                   <>
-                    <Pause className="w-3.5 h-3.5" />
+                    <Pause className="w-4 h-4" />
                     <span>暫停</span>
                   </>
                 ) : (
                   <>
-                    <Play className="w-3.5 h-3.5" />
+                    <Play className="w-4 h-4" />
                     <span>繼續</span>
                   </>
                 )}
@@ -248,17 +300,17 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
                 <button
                   type="button"
                   onClick={onRestart}
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
                   title="從頭開始模擬"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-4 h-4" />
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={onCycleSpeed}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold font-mono-num transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] lg:min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold font-mono-num transition-colors cursor-pointer"
                 title="切換模擬速度"
               >
                 {speedMultiplier}x
@@ -268,10 +320,10 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
             <button
               type="button"
               onClick={onStop}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium transition-colors cursor-pointer"
+              className="min-h-[44px] lg:min-h-[36px] flex items-center gap-1.5 px-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <Square className="w-3 h-3 fill-current" />
-              <span>結束模擬</span>
+              <Square className="w-3.5 h-3.5 fill-current" />
+              <span>結束導航</span>
             </button>
           </div>
         </div>

@@ -9,6 +9,11 @@ interface ChangelogEntry {
 
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: 'V0.11',
+    date: '26/12/3',
+    items: ['修改UI', '改善導航邏輯', '清除路線'],
+  },
+  {
     version: 'V0.1',
     date: '26/12/3',
     items: [
