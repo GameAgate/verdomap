@@ -327,7 +327,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* Bottom-left Version Label */}
       <div className="pointer-events-none fixed bottom-4 left-5 z-10 font-mono-num text-xs font-medium text-slate-600 dark:text-slate-400">
-        版本: V0.11(正式測試版)
+        版本: V0.2(正式測試版)
       </div>
 
       <SettingsModal

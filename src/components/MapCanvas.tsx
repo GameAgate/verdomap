@@ -6,6 +6,7 @@ import {
   MapBuilding,
   MapData,
   MapEdge,
+  MapHeadingMode,
   Point2D,
   RouteResult,
 } from '../types/map';
@@ -21,6 +22,8 @@ interface MapCanvasProps {
   mapData: MapData;
   camera: CameraState;
   onCameraChange: (cam: CameraState) => void;
+  rotationRad?: number;
+  headingMode?: MapHeadingMode;
   layers: LayerVisibility;
   isDark: boolean;
   selectedBuildingId: string | null;
@@ -65,6 +68,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   mapData,
   camera,
   onCameraChange,
+  rotationRad = 0,
+  headingMode = 'north_up',
   layers,
   isDark,
   selectedBuildingId,
@@ -140,13 +145,32 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   }, [mapData.edges]);
 
   const screenToWorld = useCallback(
-    (sx: number, sy: number, width: number, height: number, cam: CameraState): Point2D => {
+    (
+      sx: number,
+      sy: number,
+      width: number,
+      height: number,
+      cam: CameraState,
+      rotRad = rotationRad
+    ): Point2D => {
+      const dx = sx - width / 2;
+      const dy = sy - height / 2;
+      if (Math.abs(rotRad) < 1e-6) {
+        return {
+          x: cam.x + dx / cam.zoom,
+          z: cam.z + dy / cam.zoom,
+        };
+      }
+      const cosR = Math.cos(rotRad);
+      const sinR = Math.sin(rotRad);
+      const ux = dx * cosR + dy * sinR;
+      const uz = -dx * sinR + dy * cosR;
       return {
-        x: cam.x + (sx - width / 2) / cam.zoom,
-        z: cam.z + (sy - height / 2) / cam.zoom,
+        x: cam.x + ux / cam.zoom,
+        z: cam.z + uz / cam.zoom,
       };
     },
-    []
+    [rotationRad]
   );
 
   const hitTestBuilding = useCallback(
@@ -240,13 +264,28 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     ctx.fillStyle = isDark ? '#0B1220' : '#EEF2F6';
     ctx.fillRect(0, 0, width, height);
 
-    const worldMinX = camera.x - width / 2 / camera.zoom;
-    const worldMaxX = camera.x + width / 2 / camera.zoom;
-    const worldMinZ = camera.z - height / 2 / camera.zoom;
-    const worldMaxZ = camera.z + height / 2 / camera.zoom;
+    const cosR = Math.cos(rotationRad);
+    const sinR = Math.sin(rotationRad);
+    const isRotated = Math.abs(rotationRad) >= 1e-5;
 
-    const toScreenX = (wx: number) => width / 2 + (wx - camera.x) * camera.zoom;
-    const toScreenY = (wz: number) => height / 2 + (wz - camera.z) * camera.zoom;
+    const halfDiagWorld = Math.hypot(width / 2, height / 2) / camera.zoom;
+    const worldMinX = isRotated ? camera.x - halfDiagWorld : camera.x - width / 2 / camera.zoom;
+    const worldMaxX = isRotated ? camera.x + halfDiagWorld : camera.x + width / 2 / camera.zoom;
+    const worldMinZ = isRotated ? camera.z - halfDiagWorld : camera.z - height / 2 / camera.zoom;
+    const worldMaxZ = isRotated ? camera.z + halfDiagWorld : camera.z + height / 2 / camera.zoom;
+
+    const toScreenX = (wx: number, wz?: number) => {
+      const ux = (wx - camera.x) * camera.zoom;
+      if (!isRotated || wz === undefined) return width / 2 + ux;
+      const uz = (wz - camera.z) * camera.zoom;
+      return width / 2 + ux * cosR - uz * sinR;
+    };
+    const toScreenY = (wz: number, wx?: number) => {
+      const uz = (wz - camera.z) * camera.zoom;
+      if (!isRotated || wx === undefined) return height / 2 + uz;
+      const ux = (wx - camera.x) * camera.zoom;
+      return height / 2 + ux * sinR + uz * cosR;
+    };
 
     // 2. Subtle MC Coordinate Grid
     if (layers.showGrid) {
@@ -262,15 +301,26 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const startGX = Math.floor(worldMinX / gridStep) * gridStep;
       const startGZ = Math.floor(worldMinZ / gridStep) * gridStep;
 
-      for (let gx = startGX; gx <= worldMaxX; gx += gridStep) {
-        const sx = Math.round(toScreenX(gx)) + 0.5;
-        ctx.moveTo(sx, 0);
-        ctx.lineTo(sx, height);
-      }
-      for (let gz = startGZ; gz <= worldMaxZ; gz += gridStep) {
-        const sy = Math.round(toScreenY(gz)) + 0.5;
-        ctx.moveTo(0, sy);
-        ctx.lineTo(width, sy);
+      if (!isRotated) {
+        for (let gx = startGX; gx <= worldMaxX; gx += gridStep) {
+          const sx = Math.round(toScreenX(gx)) + 0.5;
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, height);
+        }
+        for (let gz = startGZ; gz <= worldMaxZ; gz += gridStep) {
+          const sy = Math.round(toScreenY(gz)) + 0.5;
+          ctx.moveTo(0, sy);
+          ctx.lineTo(width, sy);
+        }
+      } else {
+        for (let gx = startGX; gx <= worldMaxX; gx += gridStep) {
+          ctx.moveTo(toScreenX(gx, worldMinZ), toScreenY(worldMinZ, gx));
+          ctx.lineTo(toScreenX(gx, worldMaxZ), toScreenY(worldMaxZ, gx));
+        }
+        for (let gz = startGZ; gz <= worldMaxZ; gz += gridStep) {
+          ctx.moveTo(toScreenX(worldMinX, gz), toScreenY(gz, worldMinX));
+          ctx.lineTo(toScreenX(worldMaxX, gz), toScreenY(gz, worldMaxX));
+        }
       }
       ctx.stroke();
     }
@@ -284,8 +334,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.save();
         ctx.beginPath();
         poly.forEach((pt, i) => {
-          const sx = toScreenX(pt.x);
-          const sy = toScreenY(pt.z);
+          const sx = toScreenX(pt.x, pt.z);
+          const sy = toScreenY(pt.z, pt.x);
           if (i === 0) ctx.moveTo(sx, sy);
           else ctx.lineTo(sx, sy);
         });
@@ -303,8 +353,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
         // District name watermark
         const center = getPolygonCentroid(poly);
-        const cx = toScreenX(center.x);
-        const cy = toScreenY(center.z);
+        const cx = toScreenX(center.x, center.z);
+        const cy = toScreenY(center.z, center.x);
         const fontSize = Math.max(13, Math.min(24, 18 * Math.sqrt(camera.zoom)));
         ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Noto Sans TC", sans-serif`;
         ctx.textAlign = 'center';
@@ -320,8 +370,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       for (const lbl of mapData.labels) {
         const isLarge = lbl.tier === 'large';
         if (!isLarge && camera.zoom < 0.16) continue;
-        const cx = toScreenX(lbl.x);
-        const cy = toScreenY(lbl.z);
+        const cx = toScreenX(lbl.x, lbl.z);
+        const cy = toScreenY(lbl.z, lbl.x);
         if (cx < -160 || cx > width + 160 || cy < -80 || cy > height + 80) continue;
 
         ctx.save();
@@ -365,15 +415,16 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const isSelected = b.id === selectedBuildingId;
       const isHovered = b.id === hoveredBuildingId;
 
-      const sx = toScreenX(b.x);
-      const sy = toScreenY(b.z);
+      const sx = toScreenX(b.x, b.z);
+      const sy = toScreenY(b.z, b.x);
       const sw = w * camera.zoom;
       const sd = d * camera.zoom;
 
       ctx.save();
       ctx.translate(sx, sy);
-      if (b.rotation) {
-        ctx.rotate((b.rotation * Math.PI) / 180);
+      const totalRectRot = rotationRad + ((b.rotation || 0) * Math.PI) / 180;
+      if (Math.abs(totalRectRot) > 1e-5) {
+        ctx.rotate(totalRectRot);
       }
 
       ctx.fillStyle = isDark ? style.fillDark : style.fillLight;
@@ -421,8 +472,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const a = nodeById.get(e.fromNodeId);
         const b = nodeById.get(e.toNodeId);
         if (!a || !b) continue;
-        ctx.moveTo(toScreenX(a.x), toScreenY(a.z));
-        ctx.lineTo(toScreenX(b.x), toScreenY(b.z));
+        ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+        ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
       }
       ctx.stroke();
 
@@ -434,8 +485,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const a = nodeById.get(e.fromNodeId);
         const b = nodeById.get(e.toNodeId);
         if (!a || !b) continue;
-        ctx.moveTo(toScreenX(a.x), toScreenY(a.z));
-        ctx.lineTo(toScreenX(b.x), toScreenY(b.z));
+        ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+        ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
       }
       ctx.stroke();
 
@@ -449,8 +500,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           const a = nodeById.get(e.fromNodeId);
           const b = nodeById.get(e.toNodeId);
           if (!a || !b) continue;
-          ctx.moveTo(toScreenX(a.x), toScreenY(a.z));
-          ctx.lineTo(toScreenX(b.x), toScreenY(b.z));
+          ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+          ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
         }
         ctx.stroke();
         ctx.setLineDash([]);
@@ -465,8 +516,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.strokeStyle = '#F59E0B';
           ctx.lineWidth = fillW + 3;
           ctx.beginPath();
-          ctx.moveTo(toScreenX(a.x), toScreenY(a.z));
-          ctx.lineTo(toScreenX(b.x), toScreenY(b.z));
+          ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+          ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
           ctx.stroke();
         }
         if (e.name.startsWith('封閉中')) {
@@ -474,8 +525,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.lineWidth = Math.max(1.5, fillW * 0.55);
           ctx.setLineDash([5, 5]);
           ctx.beginPath();
-          ctx.moveTo(toScreenX(a.x), toScreenY(a.z));
-          ctx.lineTo(toScreenX(b.x), toScreenY(b.z));
+          ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+          ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -498,15 +549,15 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.strokeStyle = me.color || '#10B981';
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.moveTo(toScreenX(s1.x), toScreenY(s1.z));
-          ctx.lineTo(toScreenX(s2.x), toScreenY(s2.z));
+          ctx.moveTo(toScreenX(s1.x, s1.z), toScreenY(s1.z, s1.x));
+          ctx.lineTo(toScreenX(s2.x, s2.z), toScreenY(s2.z, s2.x));
           ctx.stroke();
         }
         ctx.restore();
       }
       for (const st of mapData.metroStations) {
-        const sx = toScreenX(st.x);
-        const sy = toScreenY(st.z);
+        const sx = toScreenX(st.x, st.z);
+        const sy = toScreenY(st.z, st.x);
         ctx.save();
         ctx.fillStyle = '#FFFFFF';
         ctx.strokeStyle = st.color || '#10B981';
@@ -526,10 +577,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         if (seg.points.length < 2) continue;
         const p1 = seg.points[0];
         const p2 = seg.points[seg.points.length - 1];
-        const sx1 = toScreenX(p1.x);
-        const sy1 = toScreenY(p1.z);
-        const sx2 = toScreenX(p2.x);
-        const sy2 = toScreenY(p2.z);
+        const sx1 = toScreenX(p1.x, p1.z);
+        const sy1 = toScreenY(p1.z, p1.x);
+        const sx2 = toScreenX(p2.x, p2.z);
+        const sy2 = toScreenY(p2.z, p2.x);
 
         const isPastSegment = simFrame ? segIdx < simFrame.activeSegmentIndex || simFrame.finished : false;
         const isActiveSegment = simFrame ? segIdx === simFrame.activeSegmentIndex && !simFrame.finished : false;
@@ -614,7 +665,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             ctx.lineWidth = 4.8;
             ctx.beginPath();
             ctx.moveTo(sx1, sy1);
-            ctx.lineTo(toScreenX(simFrame.position.x), toScreenY(simFrame.position.z));
+            ctx.lineTo(
+              toScreenX(simFrame.position.x, simFrame.position.z),
+              toScreenY(simFrame.position.z, simFrame.position.x)
+            );
             ctx.stroke();
           }
           ctx.setLineDash([]);
@@ -675,8 +729,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.lineWidth = seg.kind === 'fly' ? 9 : 10;
           ctx.beginPath();
           seg.points.forEach((pt, idx) => {
-            const px = toScreenX(pt.x);
-            const py = toScreenY(pt.z);
+            const px = toScreenX(pt.x, pt.z);
+            const py = toScreenY(pt.z, pt.x);
             if (idx === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           });
@@ -686,8 +740,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.lineWidth = seg.kind === 'fly' ? 5.5 : 6;
           ctx.beginPath();
           seg.points.forEach((pt, idx) => {
-            const px = toScreenX(pt.x);
-            const py = toScreenY(pt.z);
+            const px = toScreenX(pt.x, pt.z);
+            const py = toScreenY(pt.z, pt.x);
             if (idx === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           });
@@ -699,7 +753,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             ctx.lineWidth = seg.kind === 'fly' ? 5.5 : 6;
             ctx.beginPath();
             ctx.moveTo(sx1, sy1);
-            ctx.lineTo(toScreenX(simFrame.position.x), toScreenY(simFrame.position.z));
+            ctx.lineTo(
+              toScreenX(simFrame.position.x, simFrame.position.z),
+              toScreenY(simFrame.position.z, simFrame.position.x)
+            );
             ctx.stroke();
           }
           ctx.setLineDash([]);
@@ -760,10 +817,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const a = nodeById.get(e.fromNodeId);
         const b = nodeById.get(e.toNodeId);
         if (!a || !b) continue;
-        const ax = toScreenX(a.x);
-        const ay = toScreenY(a.z);
-        const bx = toScreenX(b.x);
-        const by = toScreenY(b.z);
+        const ax = toScreenX(a.x, a.z);
+        const ay = toScreenY(a.z, a.x);
+        const bx = toScreenX(b.x, b.z);
+        const by = toScreenY(b.z, b.x);
 
         // Quick viewport cull
         if (
@@ -855,8 +912,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       });
 
     for (const b of labelableBuildings) {
-      const sx = toScreenX(b.x);
-      const sy = toScreenY(b.z);
+      const sx = toScreenX(b.x, b.z);
+      const sy = toScreenY(b.z, b.x);
       if (sx < -120 || sx > width + 120 || sy < -80 || sy > height + 80) continue;
 
       const style = getBuildingStyle(b.type);
@@ -901,10 +958,25 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.stroke();
 
           ctx.fillStyle = '#FFFFFF';
-          ctx.font = `700 ${Math.round(iconR * 1.1)}px sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(style.glyph, sx, sy + 0.5);
+          if (b.type === 'gas_station') {
+            // Crisp vector fuel pump icon
+            const r = iconR;
+            ctx.fillRect(-r * 0.34 + sx, -r * 0.4 + sy, r * 0.52, r * 0.8);
+            ctx.fillStyle = style.color;
+            ctx.fillRect(-r * 0.24 + sx, -r * 0.28 + sy, r * 0.32, r * 0.24);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = Math.max(1.2, r * 0.13);
+            ctx.beginPath();
+            ctx.moveTo(sx + r * 0.18, sy - r * 0.15);
+            ctx.lineTo(sx + r * 0.38, sy - r * 0.05);
+            ctx.lineTo(sx + r * 0.38, sy + r * 0.32);
+            ctx.stroke();
+          } else {
+            ctx.font = `700 ${Math.round(iconR * 1.1)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(style.glyph, sx, sy + 0.5);
+          }
           ctx.restore();
         }
       }
@@ -944,8 +1016,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     if (layers.roadClasses.highway !== false && camera.zoom >= 0.22) {
       for (const n of mapData.nodes) {
         if (!n.isInterchange || !n.interchangeName) continue;
-        const sx = toScreenX(n.x);
-        const sy = toScreenY(n.z);
+        const sx = toScreenX(n.x, n.z);
+        const sy = toScreenY(n.z, n.x);
         if (sx < -100 || sx > width + 100 || sy < -60 || sy > height + 60) continue;
 
         ctx.save();
@@ -983,8 +1055,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
     // 10. Custom Coordinate Pin
     if (customPin) {
-      const px = toScreenX(customPin.x);
-      const py = toScreenY(customPin.z);
+      const px = toScreenX(customPin.x, customPin.z);
+      const py = toScreenY(customPin.z, customPin.x);
       ctx.save();
       ctx.fillStyle = 'rgba(239, 68, 68, 0.20)';
       ctx.beginPath();
@@ -1012,10 +1084,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
     // 11. Route Origin & Destination Markers (Always on top)
     if (route) {
-      const ox = toScreenX(route.origin.x);
-      const oy = toScreenY(route.origin.z);
-      const dx = toScreenX(route.destination.x);
-      const dy = toScreenY(route.destination.z);
+      const ox = toScreenX(route.origin.x, route.origin.z);
+      const oy = toScreenY(route.origin.z, route.origin.x);
+      const dx = toScreenX(route.destination.x, route.destination.z);
+      const dy = toScreenY(route.destination.z, route.destination.x);
 
       // Origin Circle (Green)
       ctx.save();
@@ -1051,13 +1123,33 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.restore();
     }
 
-    // 12. Simulated Navigation Puck (Google Maps style directional chevron)
+    // 12. Simulated Navigation Puck (Google Maps style directional chevron + heading beam)
     if (simFrame) {
-      const px = toScreenX(simFrame.position.x);
-      const py = toScreenY(simFrame.position.z);
+      const px = toScreenX(simFrame.position.x, simFrame.position.z);
+      const py = toScreenY(simFrame.position.z, simFrame.position.x);
+      const screenHeading = simFrame.headingRad + rotationRad;
 
       ctx.save();
       ctx.translate(px, py);
+
+      // Directional heading cone when in follow_heading mode (or subtle indicator)
+      if (headingMode === 'follow_heading') {
+        ctx.save();
+        ctx.rotate(screenHeading);
+        const coneGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, 62);
+        coneGrad.addColorStop(
+          0,
+          simFrame.isTeleporting ? 'rgba(147, 51, 234, 0.36)' : 'rgba(26, 115, 232, 0.38)'
+        );
+        coneGrad.addColorStop(1, 'rgba(26, 115, 232, 0)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 62, -0.45, 0.45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
 
       // Soft pulsing accuracy halo
       ctx.fillStyle = simFrame.isTeleporting
@@ -1081,7 +1173,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.stroke();
 
       // Rotated directional navigation arrow
-      ctx.rotate(simFrame.headingRad);
+      ctx.rotate(screenHeading);
       ctx.fillStyle = simFrame.isTeleporting ? '#9333EA' : '#1A73E8';
       ctx.beginPath();
       ctx.moveTo(8.5, 0);
@@ -1099,6 +1191,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     camera,
     customPin,
     edgesByTier,
+    headingMode,
     highlightedRoadName,
     hoveredBuildingId,
     isDark,
@@ -1110,6 +1203,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     mapData.metroStations,
     mapData.nodes,
     nodeById,
+    rotationRad,
     route,
     selectedBuildingId,
     simFrame,
@@ -1159,9 +1253,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       }
       if (dragRef.current.moved) {
         setHoverTooltip(null);
+        const cosR = Math.cos(rotationRad);
+        const sinR = Math.sin(rotationRad);
+        const dux = dx * cosR + dy * sinR;
+        const duz = -dx * sinR + dy * cosR;
         onCameraChange({
-          x: dragRef.current.camStartX - dx / camera.zoom,
-          z: dragRef.current.camStartZ - dy / camera.zoom,
+          x: dragRef.current.camStartX - dux / camera.zoom,
+          z: dragRef.current.camStartZ - duz / camera.zoom,
           zoom: camera.zoom,
         });
       }
@@ -1236,8 +1334,15 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
     const newZoom = Math.max(0.08, Math.min(8, camera.zoom * factor));
 
-    const newCamX = worldBefore.x - (sx - rect.width / 2) / newZoom;
-    const newCamZ = worldBefore.z - (sy - rect.height / 2) / newZoom;
+    const dx = sx - rect.width / 2;
+    const dy = sy - rect.height / 2;
+    const cosR = Math.cos(rotationRad);
+    const sinR = Math.sin(rotationRad);
+    const ux = dx * cosR + dy * sinR;
+    const uz = -dx * sinR + dy * cosR;
+
+    const newCamX = worldBefore.x - ux / newZoom;
+    const newCamZ = worldBefore.z - uz / newZoom;
 
     onCameraChange({ x: newCamX, z: newCamZ, zoom: newZoom });
   };
@@ -1282,9 +1387,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const dy = t.clientY - dragRef.current.startY;
       if (Math.hypot(dx, dy) > 6) dragRef.current.moved = true;
       if (dragRef.current.moved) {
+        const cosR = Math.cos(rotationRad);
+        const sinR = Math.sin(rotationRad);
+        const dux = dx * cosR + dy * sinR;
+        const duz = -dx * sinR + dy * cosR;
         onCameraChange({
-          x: dragRef.current.camStartX - dx / camera.zoom,
-          z: dragRef.current.camStartZ - dy / camera.zoom,
+          x: dragRef.current.camStartX - dux / camera.zoom,
+          z: dragRef.current.camStartZ - duz / camera.zoom,
           zoom: camera.zoom,
         });
       }
@@ -1298,8 +1407,14 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
       const scale = dist / pinchRef.current.startDist;
       const newZoom = Math.max(0.08, Math.min(8, pinchRef.current.startZoom * scale));
-      const newCamX = pinchRef.current.midWorldX - (midX - rect.width / 2) / newZoom;
-      const newCamZ = pinchRef.current.midWorldZ - (midY - rect.height / 2) / newZoom;
+      const dx = midX - rect.width / 2;
+      const dy = midY - rect.height / 2;
+      const cosR = Math.cos(rotationRad);
+      const sinR = Math.sin(rotationRad);
+      const ux = dx * cosR + dy * sinR;
+      const uz = -dx * sinR + dy * cosR;
+      const newCamX = pinchRef.current.midWorldX - ux / newZoom;
+      const newCamZ = pinchRef.current.midWorldZ - uz / newZoom;
       onCameraChange({ x: newCamX, z: newCamZ, zoom: newZoom });
     }
   };

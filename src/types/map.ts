@@ -9,12 +9,15 @@ export type BuildingType =
   | 'airport'
   | 'warehouse'
   | 'system_shop'
+  | 'gas_station'
   | 'public_building'
   | 'landmark'
   | 'commercial'
   | 'residential'
   | 'industrial'
   | string;
+
+export type MapHeadingMode = 'north_up' | 'follow_heading';
 
 export interface MapMetadata {
   mapName: string;

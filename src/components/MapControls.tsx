@@ -18,6 +18,8 @@ interface MapControlsProps {
   onLayersChange: (layers: LayerVisibility) => void;
   settings: AppSettings;
   onChangeSettings: (next: AppSettings) => void;
+  rotationRad?: number;
+  isSimulating?: boolean;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFitMap: () => void;
@@ -37,6 +39,8 @@ export const MapControls: React.FC<MapControlsProps> = ({
   onLayersChange,
   settings,
   onChangeSettings,
+  rotationRad = 0,
+  isSimulating = false,
   onZoomIn,
   onZoomOut,
   onFitMap,
@@ -50,6 +54,59 @@ export const MapControls: React.FC<MapControlsProps> = ({
   onResetNavigation,
 }) => {
   const [openMenu, setOpenMenu] = useState<'layers' | 'settings' | null>(null);
+
+  const isFollowHeading = settings.headingMode === 'follow_heading';
+
+  const handleToggleHeadingMode = () => {
+    onChangeSettings({
+      ...settings,
+      headingMode: isFollowHeading ? 'north_up' : 'follow_heading',
+    });
+  };
+
+  const renderCompassButton = (extraClass = '') => (
+    <button
+      type="button"
+      onClick={handleToggleHeadingMode}
+      title={
+        isFollowHeading
+          ? '目前：顯示位置與朝向（點擊切換鎖定北方）'
+          : '目前：鎖定北方（點擊切換顯示位置與朝向）'
+      }
+      aria-label={isFollowHeading ? '切換為鎖定北方' : '切換為顯示位置與朝向'}
+      className={`w-11 h-11 md:w-10 md:h-10 rounded-full bg-white/95 md:bg-white dark:bg-slate-900/95 backdrop-blur-md border shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
+        isFollowHeading
+          ? 'border-blue-500 ring-2 ring-blue-500/25'
+          : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+      } ${extraClass}`}
+    >
+      <div
+        className="relative w-7 h-7 flex items-center justify-center transition-transform duration-150"
+        style={{ transform: `rotate(${rotationRad}rad)` }}
+      >
+        <svg viewBox="0 0 32 32" className="w-7 h-7" aria-hidden="true">
+          <circle
+            cx="16"
+            cy="16"
+            r="14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1"
+            className="text-slate-200 dark:text-slate-700"
+          />
+          <polygon points="16,4 19.6,16 12.4,16" fill="#EF4444" />
+          <polygon
+            points="16,28 19.6,16 12.4,16"
+            className="fill-slate-300 dark:fill-slate-600"
+          />
+          <circle cx="16" cy="16" r="2" className="fill-slate-700 dark:fill-slate-200" />
+        </svg>
+        <span className="pointer-events-none absolute -top-0.5 text-[8px] font-extrabold leading-none text-rose-600 dark:text-rose-400">
+          N
+        </span>
+      </div>
+    </button>
+  );
 
   const toggleBuildingType = (type: string) => {
     onLayersChange({
@@ -71,7 +128,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
     });
   };
 
-  const applyPreset = (preset: 'all' | 'landmarks' | 'shops') => {
+  const applyPreset = (preset: 'all' | 'landmarks' | 'common') => {
     const next: Record<string, boolean> = {};
     for (const key of Object.keys(BUILDING_STYLES)) {
       if (preset === 'all') {
@@ -80,8 +137,10 @@ export const MapControls: React.FC<MapControlsProps> = ({
         next[key] = ['teleport_hub', 'city_hall', 'arena', 'port', 'airport', 'landmark'].includes(
           key
         );
-      } else if (preset === 'shops') {
-        next[key] = ['system_shop', 'commercial', 'teleport_hub'].includes(key);
+      } else if (preset === 'common') {
+        next[key] = ['gas_station', 'system_shop', 'public_building', 'city_hall', 'teleport_hub'].includes(
+          key
+        );
       }
     }
     onLayersChange({ ...layers, buildingTypes: next });
@@ -160,10 +219,10 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => applyPreset('shops')}
+                  onClick={() => applyPreset('common')}
                   className="min-h-[40px] lg:min-h-[30px] px-2.5 py-1.5 lg:py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer font-medium"
                 >
-                  系統商店
+                  常用設施
                 </button>
               </div>
             </div>
@@ -298,12 +357,23 @@ export const MapControls: React.FC<MapControlsProps> = ({
         )}
       </div>
 
-      {/* Bottom-Right Zoom & Reset Controls (Hidden on Mobile when Bottom Sheet or Simulation Dock occupies bottom) */}
+      {/* Mobile Compact Compass (top-left during simulation, or below top-right controls when idle) */}
+      {isSimulating ? (
+        <div className="md:hidden fixed top-3 left-3 z-20">{renderCompassButton()}</div>
+      ) : (
+        openMenu === null && (
+          <div className="md:hidden fixed top-[66px] right-3 z-20">{renderCompassButton()}</div>
+        )
+      )}
+
+      {/* Bottom-Right Compass + Zoom & Reset Controls (Hidden on Mobile when Bottom Sheet or Simulation Dock occupies bottom) */}
       <div
         className={`fixed bottom-4 right-3 md:right-4 z-20 flex-col items-end gap-2 ${
           mobileBottomOccupied ? 'hidden md:flex' : 'flex'
         }`}
       >
+        <div className="hidden md:flex">{renderCompassButton()}</div>
+
         <div className="flex flex-col rounded-xl bg-white/95 md:bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden">
           <button
             type="button"

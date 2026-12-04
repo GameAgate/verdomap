@@ -22,7 +22,14 @@ import { calculateRoute } from './utils/pathfinding';
 import { createRouteSignLookup, getActiveRoadSign } from './utils/roadSigns';
 import { buildSimulationTrack, evaluateSimulationAt } from './utils/simulation';
 
-const DEFAULT_MAP_URL = './assets/aistudio/______test_______11__ef80f167.json';
+const DEFAULT_MAP_URL = './assets/aistudio/______test_______15__2544da1e.json';
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let diff = b - a;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
 
 export default function App() {
   const [mapData, setMapData] = useState<MapData | null>(null);
@@ -36,7 +43,8 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>({
     isDark: false,
     showHighwayExitSign: true,
-    showIntersectionSign: true,
+    showIntersectionSign: false,
+    headingMode: 'north_up',
   });
   const isDark = settings.isDark;
   const [layers, setLayers] = useState<LayerVisibility>(createDefaultLayerVisibility);
@@ -73,6 +81,12 @@ export default function App() {
   const simSpeedRef = useRef<0.5 | 1 | 2 | 4>(1);
   simSpeedRef.current = simSpeed;
   const simAutoZoomRef = useRef<number | null>(null);
+  const [mapRotationRad, setMapRotationRad] = useState(0);
+  const mapRotationRef = useRef(0);
+  mapRotationRef.current = mapRotationRad;
+  const headingModeRef = useRef(settings.headingMode);
+  headingModeRef.current = settings.headingMode;
+  const rotAnimFrameRef = useRef<number | null>(null);
 
   // Sync dark mode class on <html>
   useEffect(() => {
@@ -238,18 +252,64 @@ export default function App() {
   }, [animateCameraTo, avoidClosedRoads, computeBoundsCamera, route, vehicles]);
 
   const getFollowCameraForPoint = useCallback(
-    (pt: Point2D, targetZoom: number): CameraState => {
+    (pt: Point2D, targetZoom: number, rotRad = mapRotationRef.current): CameraState => {
       const vw = window.innerWidth;
       const shiftPx = vw >= 1024 ? (sidebarCollapsed ? 0 : 198) : vw >= 768 ? 170 : 0;
-      const sidebarShiftWorld = shiftPx / targetZoom;
+      const worldShiftX = (shiftPx * Math.cos(rotRad)) / targetZoom;
+      const worldShiftZ = (-shiftPx * Math.sin(rotRad)) / targetZoom;
       return {
-        x: pt.x - sidebarShiftWorld,
-        z: pt.z,
+        x: pt.x - worldShiftX,
+        z: pt.z - worldShiftZ,
         zoom: targetZoom,
       };
     },
     [sidebarCollapsed]
   );
+
+  // Smoothly animate mapRotationRad when toggling headingMode or stopping simulation while paused
+  useEffect(() => {
+    if (rotAnimFrameRef.current !== null) {
+      cancelAnimationFrame(rotAnimFrameRef.current);
+      rotAnimFrameRef.current = null;
+    }
+    const targetRot =
+      settings.headingMode === 'follow_heading' && isSimulating && simFrame
+        ? -Math.PI / 2 - simFrame.headingRad
+        : 0;
+
+    // If playing, the simulation loop handles smooth rotation updates
+    if (isSimulating && simPlaying) return;
+
+    if (Math.abs(lerpAngle(mapRotationRef.current, targetRot, 1) - mapRotationRef.current) < 1e-4) {
+      setMapRotationRad(targetRot);
+      return;
+    }
+
+    const startRot = mapRotationRef.current;
+    const startTs = performance.now();
+    const duration = 260;
+
+    const animateRot = (now: number) => {
+      const t = Math.min(1, (now - startTs) / duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const nextR = lerpAngle(startRot, targetRot, ease);
+      mapRotationRef.current = nextR;
+      setMapRotationRad(nextR);
+      if (t < 1) {
+        rotAnimFrameRef.current = requestAnimationFrame(animateRot);
+      } else {
+        rotAnimFrameRef.current = null;
+      }
+    };
+    rotAnimFrameRef.current = requestAnimationFrame(animateRot);
+
+    return () => {
+      if (rotAnimFrameRef.current !== null) {
+        cancelAnimationFrame(rotAnimFrameRef.current);
+        rotAnimFrameRef.current = null;
+      }
+    };
+  }, [isSimulating, settings.headingMode, simFrame, simPlaying]);
 
   // Simulation playback loop
   useEffect(() => {
@@ -270,6 +330,14 @@ export default function App() {
       setSimTimeSec(next);
 
       const nextFrame = evaluateSimulationAt(simTrack, next);
+      const targetRot =
+        headingModeRef.current === 'follow_heading'
+          ? -Math.PI / 2 - nextFrame.headingRad
+          : 0;
+      const nextRot = lerpAngle(mapRotationRef.current, targetRot, 0.16);
+      mapRotationRef.current = nextRot;
+      setMapRotationRad(nextRot);
+
       if (simFollowRef.current) {
         setCamera((prevCam) => {
           let z = prevCam.zoom;
@@ -280,7 +348,7 @@ export default function App() {
               simAutoZoomRef.current = null;
             }
           }
-          const target = getFollowCameraForPoint(nextFrame.position, z);
+          const target = getFollowCameraForPoint(nextFrame.position, z, nextRot);
           return {
             x: prevCam.x + (target.x - prevCam.x) * 0.22,
             z: prevCam.z + (target.z - prevCam.z) * 0.22,
@@ -308,6 +376,15 @@ export default function App() {
     setSimTimeSec(0);
     setSimFollowCamera(true);
     simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
+    const firstFrame = evaluateSimulationAt(simTrack, 0);
+    if (headingModeRef.current === 'follow_heading') {
+      const initRot = -Math.PI / 2 - firstFrame.headingRad;
+      mapRotationRef.current = initRot;
+      setMapRotationRad(initRot);
+    } else {
+      mapRotationRef.current = 0;
+      setMapRotationRad(0);
+    }
     setIsSimulating(true);
     setSimPlaying(true);
   }, [simTrack, stopAnimation]);
@@ -542,6 +619,8 @@ export default function App() {
           }
           setCamera(cam);
         }}
+        rotationRad={mapRotationRad}
+        headingMode={settings.headingMode}
         layers={layers}
         isDark={isDark}
         selectedBuildingId={selectedBuilding?.id ?? null}
@@ -658,6 +737,7 @@ export default function App() {
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
         mobileSheetState={mobileSheetState}
         onMobileSheetStateChange={setMobileSheetState}
+        cameraCenter={{ x: camera.x, z: camera.z }}
       />
 
       {isSimulating && route && simFrame && simTrack && (
@@ -727,6 +807,8 @@ export default function App() {
         onLayersChange={setLayers}
         settings={settings}
         onChangeSettings={setSettings}
+        rotationRad={mapRotationRad}
+        isSimulating={isSimulating}
         mobileBottomOccupied={mobileBottomOccupied}
         hasActiveRoute={!isSimulating && !pickMode && Boolean(origin || destination || route)}
         onResetNavigation={handleClearRoute}

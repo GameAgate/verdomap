@@ -98,6 +98,18 @@ export const BUILDING_STYLES: Record<string, BuildingStyleMeta> = {
     priority: 78,
     glyph: '◆',
   },
+  gas_station: {
+    type: 'gas_station',
+    label: '加油站',
+    color: '#EA580C',
+    fillLight: 'rgba(234, 88, 12, 0.20)',
+    fillDark: 'rgba(249, 115, 22, 0.26)',
+    borderLight: '#C2410C',
+    borderDark: '#FB923C',
+    minZoomForLabel: 0.35,
+    priority: 82,
+    glyph: '油',
+  },
   warehouse: {
     type: 'warehouse',
     label: '倉庫',

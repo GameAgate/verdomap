@@ -9,6 +9,18 @@ interface ChangelogEntry {
 
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: 'V0.2',
+    date: '26/12/4',
+    items: [
+      '增加 常用分類: 加油站、系統商店、交易所',
+      '高速公路出口路牌預設開啟、一般道路路口路牌預設關閉',
+      '設定增加設定: 鎖定北方or顯示目前位置與朝向',
+      '增加小小的指北針',
+      '新增格魯卡縣',
+      '修改費雪縣部分繪製錯誤',
+    ],
+  },
+  {
     version: 'V0.11',
     date: '26/12/3',
     items: ['修改UI', '改善導航邏輯', '清除路線'],

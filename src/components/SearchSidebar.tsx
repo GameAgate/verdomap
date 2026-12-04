@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Anchor,
+  ArrowLeftRight,
   ArrowUpDown,
   Ban,
   Check,
@@ -9,6 +10,7 @@ import {
   ChevronUp,
   Copy,
   Crosshair,
+  Fuel,
   MapPin,
   Navigation,
   PanelLeftClose,
@@ -19,6 +21,7 @@ import {
   Search,
   Sparkles,
   Square,
+  Store,
   Terminal,
   Wind,
   X,
@@ -72,7 +75,36 @@ interface SearchSidebarProps {
   onToggleCollapse: () => void;
   mobileSheetState: MobileSheetState;
   onMobileSheetStateChange: (state: MobileSheetState) => void;
+  cameraCenter?: Point2D;
 }
+
+type QuickCategoryId = 'gas_station' | 'system_shop' | 'exchange';
+
+const QUICK_CATEGORIES: {
+  id: QuickCategoryId;
+  label: string;
+  color: string;
+  activeClass: string;
+}[] = [
+  {
+    id: 'gas_station',
+    label: '加油站',
+    color: '#EA580C',
+    activeClass: 'bg-orange-600 border-orange-600 text-white shadow-sm',
+  },
+  {
+    id: 'system_shop',
+    label: '系統商店',
+    color: '#059669',
+    activeClass: 'bg-emerald-600 border-emerald-600 text-white shadow-sm',
+  },
+  {
+    id: 'exchange',
+    label: '交易所',
+    color: '#4F46E5',
+    activeClass: 'bg-indigo-600 border-indigo-600 text-white shadow-sm',
+  },
+];
 
 interface SearchOption {
   id: string;
@@ -127,6 +159,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   onToggleCollapse,
   mobileSheetState,
   onMobileSheetStateChange,
+  cameraCenter,
 }) => {
   const isFlyMode = vehicles.includes('shiwa_fly');
 
@@ -149,6 +182,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
 
   const [query, setQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [activeQuickCategory, setActiveQuickCategory] = useState<QuickCategoryId | null>(null);
   const [copiedType, setCopiedType] = useState<'coord' | 'tp' | null>(null);
 
   // Direction field text inputs
@@ -302,6 +336,23 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
 
     return results;
   }, [mapData.buildings, mapData.districts, query, roadIndex]);
+
+  const quickCategoryResults = useMemo(() => {
+    if (!activeQuickCategory) return [];
+    const matched = mapData.buildings.filter((b) => {
+      if (activeQuickCategory === 'gas_station') return b.type === 'gas_station';
+      if (activeQuickCategory === 'system_shop') return b.type === 'system_shop';
+      return b.type === 'exchange' || b.name.includes('交易所');
+    });
+    if (!cameraCenter) return matched;
+    return matched
+      .slice()
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - cameraCenter.x, a.z - cameraCenter.z) -
+          Math.hypot(b.x - cameraCenter.x, b.z - cameraCenter.z)
+      );
+  }, [activeQuickCategory, cameraCenter, mapData.buildings]);
 
   const getLocationSuggestions = (inputText: string): LocationTarget[] => {
     const q = inputText.trim().toLowerCase();
@@ -485,7 +536,10 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
         value={query}
         onFocus={() => setSearchFocused(true)}
         onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          if (activeQuickCategory) setActiveQuickCategory(null);
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && searchResults.length > 0) {
             handleSelectSearchOption(searchResults[0]);
@@ -568,6 +622,124 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
             </button>
           ))
         )}
+      </div>
+    );
+  };
+
+  const renderQuickCategoryChips = (compact = false) => (
+    <div
+      className={`flex items-center gap-1.5 ${
+        compact ? 'overflow-x-auto no-scrollbar py-0.5' : 'flex-wrap'
+      }`}
+    >
+      {QUICK_CATEGORIES.map((cat) => {
+        const isActive = activeQuickCategory === cat.id;
+        return (
+          <button
+            key={cat.id}
+            type="button"
+            onClick={() => {
+              setQuery('');
+              setSearchFocused(false);
+              setActiveQuickCategory((cur) => (cur === cat.id ? null : cat.id));
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 rounded-full border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              compact ? 'min-h-[36px] shadow-md' : 'min-h-[36px] lg:min-h-[32px]'
+            } ${
+              isActive
+                ? cat.activeClass
+                : 'bg-white/95 dark:bg-slate-900/95 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            {cat.id === 'gas_station' ? (
+              <Fuel className="w-3.5 h-3.5 shrink-0" style={{ color: isActive ? '#FFFFFF' : cat.color }} />
+            ) : cat.id === 'system_shop' ? (
+              <Store className="w-3.5 h-3.5 shrink-0" style={{ color: isActive ? '#FFFFFF' : cat.color }} />
+            ) : (
+              <ArrowLeftRight
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: isActive ? '#FFFFFF' : cat.color }}
+              />
+            )}
+            <span>{cat.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderQuickCategoryDropdown = (extraClass = '') => {
+    if (!activeQuickCategory || (searchFocused && query.trim() !== '')) return null;
+    const activeMeta = QUICK_CATEGORIES.find((c) => c.id === activeQuickCategory);
+    return (
+      <div
+        className={`rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden flex flex-col max-h-72 ${extraClass}`}
+      >
+        <div className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-800/50 shrink-0">
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            常用分類 · {activeMeta?.label} ({quickCategoryResults.length})
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveQuickCategory(null)}
+            className="min-w-[30px] min-h-[30px] flex items-center justify-center rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 cursor-pointer"
+            title="關閉分類清單"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto custom-scrollbar">
+          {quickCategoryResults.length === 0 ? (
+            <div className="px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+              目前地圖中尚無「{activeMeta?.label}」設施
+            </div>
+          ) : (
+            quickCategoryResults.map((b) => {
+              const dist = cameraCenter
+                ? Math.round(Math.hypot(b.x - cameraCenter.x, b.z - cameraCenter.z))
+                : null;
+              const district = findDistrictForPoint(b, mapData.districts);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectBuilding(b, true);
+                    setActiveQuickCategory(null);
+                  }}
+                  className="w-full min-h-[48px] flex items-center gap-3 px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 border-b last:border-b-0 border-slate-100 dark:border-slate-800/80 transition-colors cursor-pointer"
+                >
+                  <span
+                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-white"
+                    style={{ backgroundColor: activeMeta?.color ?? '#3B82F6' }}
+                  >
+                    {activeQuickCategory === 'gas_station' ? (
+                      <Fuel className="w-3.5 h-3.5" />
+                    ) : activeQuickCategory === 'system_shop' ? (
+                      <Store className="w-3.5 h-3.5" />
+                    ) : (
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                      {b.name}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate font-mono-num">
+                      {district ? `${district} · ` : ''}({Math.round(b.x)}, {Math.round(b.z)})
+                    </div>
+                  </div>
+                  {dist !== null && (
+                    <span className="text-[11px] font-mono-num text-slate-400 shrink-0">
+                      {dist} 格
+                    </span>
+                  )}
+                </button>
+              );
+            })
+          )}
+        </div>
       </div>
     );
   };
@@ -1399,12 +1571,18 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
       {/* ================= MOBILE (< 768px) ================= */}
       {!isSimulating && (
         <div className="md:hidden">
-          {/* Top Capsule Search Bar (leaves space on right for circular Layer + Settings buttons) */}
+          {/* Top Capsule Search Bar + Quick Category Chips (leaves space on right for Layer + Settings + Compass buttons) */}
           {mode === 'search' && (
-            <div className="fixed top-3 left-3 right-[108px] z-20">
-              {renderSearchBar(true)}
-              {renderAutocompleteDropdown('mt-2 fixed left-3 right-3 z-30')}
-            </div>
+            <>
+              <div className="fixed top-3 left-3 right-[108px] z-20">
+                {renderSearchBar(true)}
+                {renderAutocompleteDropdown('mt-2 fixed left-3 right-3 z-30')}
+              </div>
+              <div className="fixed top-[62px] left-3 right-[62px] z-20">
+                {renderQuickCategoryChips(true)}
+                {renderQuickCategoryDropdown('mt-2 fixed left-3 right-3 z-30')}
+              </div>
+            </>
           )}
 
           {/* 3-Stage Draggable Bottom Sheet */}
@@ -1483,9 +1661,11 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
           {mode === 'search' ? (
             <div className="flex flex-col min-h-0 gap-2.5 lg:p-4 lg:gap-3 lg:h-full lg:overflow-y-auto custom-scrollbar">
               {/* Tablet translucent wrapper vs Desktop clean top */}
-              <div className="relative md:rounded-2xl md:bg-white/88 md:dark:bg-slate-900/88 md:backdrop-blur-md md:border md:border-slate-200/90 md:dark:border-slate-700/80 md:shadow-xl md:p-2 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none lg:border-0 lg:shadow-none">
+              <div className="relative md:rounded-2xl md:bg-white/88 md:dark:bg-slate-900/88 md:backdrop-blur-md md:border md:border-slate-200/90 md:dark:border-slate-700/80 md:shadow-xl md:p-2.5 lg:p-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none lg:border-0 lg:shadow-none">
                 {renderSearchBar(false)}
+                <div className="mt-2">{renderQuickCategoryChips(false)}</div>
                 {renderAutocompleteDropdown('mt-1.5')}
+                {renderQuickCategoryDropdown('mt-2')}
               </div>
 
               {(selectedBuilding || selectedCoord) && (

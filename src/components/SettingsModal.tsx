@@ -1,20 +1,23 @@
 import React, { useEffect, useRef } from 'react';
 import {
   Check,
+  Compass,
   Home,
   Moon,
+  Navigation,
   RotateCcw,
   Signpost,
   Sun,
   Upload,
   X,
 } from 'lucide-react';
-import { MapData } from '../types/map';
+import { MapData, MapHeadingMode } from '../types/map';
 
 export interface AppSettings {
   isDark: boolean;
   showHighwayExitSign: boolean;
   showIntersectionSign: boolean;
+  headingMode: MapHeadingMode;
 }
 
 interface SettingsContentProps {
@@ -174,6 +177,47 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             >
               {settings.showIntersectionSign && <Check className="w-3 h-3" />}
             </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Map Heading Orientation Setting */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+          <Compass className="w-3.5 h-3.5 shrink-0" />
+          <span>地圖朝向與定位</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChangeSettings({ ...settings, headingMode: 'north_up' })}
+            className={`min-h-[44px] lg:min-h-[38px] flex flex-col items-start justify-center px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.headingMode === 'north_up'
+                ? 'border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-medium">
+              <Compass className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+              <span>鎖定北方</span>
+            </div>
+            <div className="mt-0.5 text-[10px] opacity-75">上方永遠保持正北</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChangeSettings({ ...settings, headingMode: 'follow_heading' })}
+            className={`min-h-[44px] lg:min-h-[38px] flex flex-col items-start justify-center px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.headingMode === 'follow_heading'
+                ? 'border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-medium">
+              <Navigation className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+              <span>顯示位置與朝向</span>
+            </div>
+            <div className="mt-0.5 text-[10px] opacity-75">行進時依朝向旋轉</div>
           </button>
         </div>
       </div>
