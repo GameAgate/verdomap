@@ -1,4 +1,6 @@
 import {
+  DriveTransitionEvent,
+  DriveTransitionMarker,
   LocationTarget,
   MapBuilding,
   MapData,
@@ -11,11 +13,18 @@ import {
 } from '../types/map';
 import {
   distance2D,
+  distancePointToPolyline,
   getCompassDirection,
   getTurnLabel,
   projectPointOnSegment,
 } from './geometry';
-import { GraphEdge, GraphNode, RoadGraph, isGradeSeparatedRoadClass } from './graph';
+import {
+  GraphEdge,
+  GraphNode,
+  RoadGraph,
+  extractHighwayRoute,
+  isGradeSeparatedRoadClass,
+} from './graph';
 
 // Strictly allowed port-to-port ferry pairs:
 // 費雪 <-> 天童 (河口止港 <-> 天童碼頭) & 斯和 <-> 青野 (斯和港 <-> 青野港)
@@ -38,8 +47,20 @@ interface SnapAnchor {
   attachedEdge?: GraphEdge;
 }
 
+export interface NearbyRouteService {
+  building: MapBuilding;
+  distanceToRoute: number;
+  alongDistance: number;
+}
+
 function isClosedRoadEdge(edge: GraphEdge): boolean {
   return edge.name.startsWith('封閉中');
+}
+
+function formatDriveTransitionAlert(type: string): string {
+  if (type === 'lhd_to_rhd') return '前方靠左行駛 → 靠右行駛切換（LHD → RHD）';
+  if (type === 'rhd_to_lhd') return '前方靠左 / 靠右行駛切換（RHD ↔ LHD）';
+  return '前方行車靠向切換提醒';
 }
 
 function findNearestRoadSnap(
@@ -54,8 +75,6 @@ function findNearestRoadSnap(
 
   for (const edge of graph.edges) {
     if (edge.isConnector) continue;
-    // Never snap off-road walking directly onto mid-span highways or expressways;
-    // must enter via surface roads and interchanges/ramps.
     if (isGradeSeparatedRoadClass(edge.roadClass)) continue;
     if (avoidClosedRoads && isClosedRoadEdge(edge)) continue;
 
@@ -70,7 +89,6 @@ function findNearestRoadSnap(
     }
   }
 
-  // Fallback to nearest node if no matching surface edges exist
   if (!bestEdge) {
     for (const node of graph.nodes.values()) {
       const d = distance2D(pt, node);
@@ -118,7 +136,7 @@ function getOffroadSpeed(vehicles: VehicleId[]): number {
 
 function getRoadSpeedBlocksPerSec(roadClass: string | undefined, vehicles: VehicleId[]): number {
   if (roadClass === 'highway') {
-    return 32; // ice boat on highway
+    return 32;
   }
   const base =
     roadClass === 'expressway'
@@ -144,13 +162,12 @@ function edgeCost(
     return len * (50 / 25);
   }
   if (edge.isFerry) {
-    // Boat sea crossing speed weight (120 keeps A* heuristic 50/200 admissible)
     return len * (50 / 120);
   }
   const baseWeight = Math.max(10, edge.speedWeight || 30);
   const effectiveWeight =
     edge.roadClass === 'highway'
-      ? Math.max(baseWeight, 160) // ice boat on highway
+      ? Math.max(baseWeight, 160)
       : baseWeight * getSurfaceSpeedMultiplier(vehicles);
   const closedPenalty = isClosedRoadEdge(edge) ? 2.8 : 1.0;
   return len * (50 / effectiveWeight) * closedPenalty;
@@ -173,7 +190,7 @@ function runAStar(
   const goalNode = nodes.get(goalId);
   if (!goalNode || !nodes.has(startId)) return null;
 
-  const maxSpeedFactor = preference === 'shortest' ? 1.0 : 50 / 200; // admissible lower bound
+  const maxSpeedFactor = preference === 'shortest' ? 1.0 : 50 / 200;
 
   const gScore = new Map<string, number>();
   const fScore = new Map<string, number>();
@@ -217,7 +234,6 @@ function runAStar(
 
     for (const edge of neighbors) {
       if (!canTraverseEdge(edge, vehicles, avoidClosedRoads)) continue;
-      // Do not cut across surface roads through an interchange without actually using the highway
       if (prevWasRamp && edge.isInterchangeRamp) continue;
       const nxt = edge.to;
       if (closedSet.has(nxt)) continue;
@@ -331,6 +347,8 @@ function buildOverlayGraphAndRun(
       length: Math.max(0.05, dB),
       speedWeight: e.speedWeight,
       oneWay: e.oneWay,
+      elevation: e.elevation,
+      highwayRoute: e.highwayRoute,
     });
     addOverlayEdge({
       id: `${snap.virtualId}_from`,
@@ -341,6 +359,8 @@ function buildOverlayGraphAndRun(
       length: Math.max(0.05, dA),
       speedWeight: e.speedWeight,
       oneWay: e.oneWay,
+      elevation: e.elevation,
+      highwayRoute: e.highwayRoute,
     });
   };
 
@@ -348,7 +368,6 @@ function buildOverlayGraphAndRun(
   attachSnap(startSnap);
   attachSnap(endSnap);
 
-  // Connect origin -> startSnap and endSnap -> destination
   addOverlayEdge({
     id: '__origin_to_snap',
     from: originNodeId,
@@ -359,6 +378,7 @@ function buildOverlayGraphAndRun(
     length: Math.max(0.05, startSnap.walkDistance),
     speedWeight: 25,
     oneWay: true,
+    elevation: 0,
     isWalkOverlay: true,
   });
   addOverlayEdge({
@@ -371,10 +391,10 @@ function buildOverlayGraphAndRun(
     length: Math.max(0.05, endSnap.walkDistance),
     speedWeight: 25,
     oneWay: true,
+    elevation: 0,
     isWalkOverlay: true,
   });
 
-  // Inject strictly paired Ferry Ports when 'boat' is enabled
   if (vehicles.includes('boat')) {
     const pairs = getValidFerryPairs(mapData.buildings);
     const portNodeMap = new Map<string, { building: MapBuilding; nodeId: string }>();
@@ -402,7 +422,6 @@ function buildOverlayGraphAndRun(
       attachSnap(pSnap);
       allSnaps.push(pSnap);
 
-      // Bidirectional walk access between surface road and port dock
       addOverlayEdge({
         id: `__road_to_port_${b.id}`,
         from: pSnap.virtualId,
@@ -413,6 +432,7 @@ function buildOverlayGraphAndRun(
         length: Math.max(0.05, pSnap.walkDistance),
         speedWeight: 25,
         oneWay: true,
+        elevation: 0,
         isWalkOverlay: true,
       });
       addOverlayEdge({
@@ -425,10 +445,10 @@ function buildOverlayGraphAndRun(
         length: Math.max(0.05, pSnap.walkDistance),
         speedWeight: 25,
         oneWay: true,
+        elevation: 0,
         isWalkOverlay: true,
       });
 
-      // Allow direct dock boarding/disembarking when origin or destination is right at/near the port
       const distOrig = distance2D(originPt, portPt);
       if (distOrig <= 80) {
         addOverlayEdge({
@@ -441,6 +461,7 @@ function buildOverlayGraphAndRun(
           length: Math.max(0.05, distOrig),
           speedWeight: 25,
           oneWay: true,
+          elevation: 0,
           isWalkOverlay: true,
         });
       }
@@ -456,6 +477,7 @@ function buildOverlayGraphAndRun(
           length: Math.max(0.05, distDest),
           speedWeight: 25,
           oneWay: true,
+          elevation: 0,
           isWalkOverlay: true,
         });
       }
@@ -478,6 +500,7 @@ function buildOverlayGraphAndRun(
         length: ferryDist,
         speedWeight: 120,
         oneWay: true,
+        elevation: 0,
         isFerry: true,
       });
       addOverlayEdge({
@@ -489,12 +512,12 @@ function buildOverlayGraphAndRun(
         length: ferryDist,
         speedWeight: 120,
         oneWay: true,
+        elevation: 0,
         isFerry: true,
       });
     }
   }
 
-  // Connect any pair of snaps sitting on the exact same road segment
   for (let i = 0; i < allSnaps.length; i++) {
     for (let j = i + 1; j < allSnaps.length; j++) {
       const s1 = allSnaps[i];
@@ -515,12 +538,13 @@ function buildOverlayGraphAndRun(
           length: Math.max(0.05, directDist),
           speedWeight: e1.speedWeight,
           oneWay: false,
+          elevation: e1.elevation,
+          highwayRoute: e1.highwayRoute,
         });
       }
     }
   }
 
-  // Merge full adj map wrapper for A*
   const combinedAdj = {
     get: (id: string) => overlayAdj.get(id) ?? (baseGraph.adj.get(id) as OverlayEdge[] | undefined),
   } as Map<string, OverlayEdge[]>;
@@ -537,6 +561,7 @@ function buildOverlayGraphAndRun(
   if (!astar) return null;
 
   const segments: RouteSegment[] = [];
+  const recordedTransitionCoords = new Set<string>();
 
   for (let i = 1; i < astar.path.length; i++) {
     const prevNode = overlayNodes.get(astar.path[i - 1].nodeId)!;
@@ -546,6 +571,32 @@ function buildOverlayGraphAndRun(
     if (segDist < 1.5 && edge.isWalkOverlay) continue;
     if (segDist < 0.05) continue;
 
+    const segTransitions: DriveTransitionMarker[] = [];
+    if (prevNode.driveTransition) {
+      const k = `${Math.round(prevNode.x)},${Math.round(prevNode.z)}`;
+      if (!recordedTransitionCoords.has(k)) {
+        recordedTransitionCoords.add(k);
+        segTransitions.push({
+          x: prevNode.x,
+          z: prevNode.z,
+          type: prevNode.driveTransition,
+          distanceAlongSeg: 0,
+        });
+      }
+    }
+    if (currNode.driveTransition) {
+      const k = `${Math.round(currNode.x)},${Math.round(currNode.z)}`;
+      if (!recordedTransitionCoords.has(k)) {
+        recordedTransitionCoords.add(k);
+        segTransitions.push({
+          x: currNode.x,
+          z: currNode.z,
+          type: currNode.driveTransition,
+          distanceAlongSeg: segDist,
+        });
+      }
+    }
+
     if (edge.isFerry) {
       segments.push({
         kind: 'ferry',
@@ -554,6 +605,7 @@ function buildOverlayGraphAndRun(
           { x: currNode.x, z: currNode.z },
         ],
         roadName: edge.name,
+        elevation: 0,
         distance: segDist,
       });
     } else if (edge.isWalkOverlay) {
@@ -564,9 +616,11 @@ function buildOverlayGraphAndRun(
           { x: currNode.x, z: currNode.z },
         ],
         roadName: edge.walkLabel || edge.name,
+        elevation: 0,
         distance: segDist,
       });
     } else {
+      const hwRoute = extractHighwayRoute(edge.roadClass, edge.name, edge.highwayRoute);
       segments.push({
         kind: 'road',
         points: [
@@ -575,13 +629,15 @@ function buildOverlayGraphAndRun(
         ],
         roadName: edge.name,
         roadClass: edge.roadClass,
+        highwayRoute: hwRoute,
+        elevation: edge.elevation ?? 0,
         distance: segDist,
         isClosedWarning: isClosedRoadEdge(edge),
+        driveTransitions: segTransitions.length > 0 ? segTransitions : undefined,
       });
     }
   }
 
-  // Direct walk fallback check if walking straight is much shorter than detouring via roads (< 28 blocks)
   const directAirDist = distance2D(originPt, destPt);
   const totalRouteDist = segments.reduce((acc, s) => acc + s.distance, 0);
   if (directAirDist < 28 && totalRouteDist > directAirDist * 2.2) {
@@ -591,6 +647,7 @@ function buildOverlayGraphAndRun(
           kind: 'walk',
           points: [originPt, destPt],
           roadName: '短距離步行直達',
+          elevation: 0,
           distance: directAirDist,
         },
       ],
@@ -608,26 +665,37 @@ function buildTurnByTurnSteps(
   segments: RouteSegment[],
   originLabel: string,
   destLabel: string,
-  vehicles: VehicleId[]
+  vehicles: VehicleId[],
+  waypoints: LocationTarget[] = []
 ): RouteStep[] {
   if (segments.length === 0) return [];
 
-  // Group consecutive road segments sharing the same roadName
   interface GroupedLeg {
     kind: RouteSegment['kind'];
     roadName: string;
     roadClass?: string;
+    highwayRoute?: string;
+    elevation?: number;
+    legIndex: number;
     points: Point2D[];
     distance: number;
     isClosedWarning?: boolean;
+    driveTransitionAlert?: string;
     sourceSegments: RouteSegment[];
   }
 
   const grouped: GroupedLeg[] = [];
   for (const seg of segments) {
+    const legIdx = seg.legIndex ?? 0;
     const last = grouped[grouped.length - 1];
+    const dtAlert =
+      seg.driveTransitions && seg.driveTransitions.length > 0
+        ? formatDriveTransitionAlert(seg.driveTransitions[0].type)
+        : undefined;
+
     if (
       last &&
+      last.legIndex === legIdx &&
       last.kind === seg.kind &&
       last.roadName === seg.roadName &&
       seg.kind === 'road'
@@ -635,15 +703,21 @@ function buildTurnByTurnSteps(
       last.points.push(...seg.points.slice(1));
       last.distance += seg.distance;
       if (seg.isClosedWarning) last.isClosedWarning = true;
+      if (!last.highwayRoute && seg.highwayRoute) last.highwayRoute = seg.highwayRoute;
+      if (dtAlert && !last.driveTransitionAlert) last.driveTransitionAlert = dtAlert;
       last.sourceSegments.push(seg);
     } else {
       grouped.push({
         kind: seg.kind,
         roadName: seg.roadName,
         roadClass: seg.roadClass,
+        highwayRoute: seg.highwayRoute,
+        elevation: seg.elevation,
+        legIndex: legIdx,
         points: [...seg.points],
         distance: seg.distance,
         isClosedWarning: seg.isClosedWarning,
+        driveTransitionAlert: dtAlert,
         sourceSegments: [seg],
       });
     }
@@ -651,6 +725,7 @@ function buildTurnByTurnSteps(
 
   const steps: RouteStep[] = [];
   let prevVec: { dx: number; dz: number } | null = null;
+  let currentLegOriginLabel = originLabel;
 
   for (let i = 0; i < grouped.length; i++) {
     const leg = grouped[i];
@@ -658,6 +733,10 @@ function buildTurnByTurnSteps(
     for (const s of leg.sourceSegments) {
       s.stepIndex = stepIndex;
     }
+
+    const legDestLabel =
+      leg.legIndex < waypoints.length ? waypoints[leg.legIndex].label : destLabel;
+
     const pStart = leg.points[0];
     const pFirstNext = leg.points[Math.min(1, leg.points.length - 1)];
     const pLastPrev = leg.points[Math.max(0, leg.points.length - 2)];
@@ -669,6 +748,24 @@ function buildTurnByTurnSteps(
     const endDz = pEnd.z - pLastPrev.z;
 
     const compass = getCompassDirection(pEnd.x - pStart.x, pEnd.z - pStart.z);
+    const stepDistRounded = Math.round(leg.distance);
+
+    if (leg.kind === 'waypoint') {
+      const stopNum = leg.legIndex + 1;
+      steps.push({
+        id: `step_${i}`,
+        kind: 'waypoint',
+        instruction: `抵達第 ${stopNum} 停靠站「${leg.roadName}」`,
+        roadName: leg.roadName,
+        directionLabel: '停靠站',
+        turnLabel: `停靠站 ${stopNum}`,
+        distance: 0,
+        focusPoint: pStart,
+      });
+      prevVec = null;
+      currentLegOriginLabel = leg.roadName;
+      continue;
+    }
 
     if (leg.kind === 'teleport') {
       steps.push({
@@ -693,7 +790,7 @@ function buildTurnByTurnSteps(
         roadName: leg.roadName,
         directionLabel: compass,
         turnLabel: '搭船對渡',
-        distance: 0,
+        distance: stepDistRounded,
         focusPoint: pStart,
       });
       prevVec = { dx: endDx, dz: endDz };
@@ -708,7 +805,7 @@ function buildTurnByTurnSteps(
         roadName: leg.roadName,
         directionLabel: compass,
         turnLabel: '搭車',
-        distance: 0,
+        distance: stepDistRounded,
         focusPoint: pStart,
       });
       prevVec = { dx: endDx, dz: endDz };
@@ -719,11 +816,11 @@ function buildTurnByTurnSteps(
       steps.push({
         id: `step_${i}`,
         kind: 'fly',
-        instruction: `開啟「斯和人能飛」，忽略所有道路 ${compass}直飛前往「${destLabel}」`,
+        instruction: `開啟「斯和人能飛」，忽略所有道路 ${compass}直飛前往「${legDestLabel}」`,
         roadName: '斯和人能飛（空中直飛）',
         directionLabel: compass,
         turnLabel: '直飛',
-        distance: 0,
+        distance: stepDistRounded,
         focusPoint: pStart,
       });
       prevVec = { dx: endDx, dz: endDz };
@@ -731,8 +828,9 @@ function buildTurnByTurnSteps(
     }
 
     if (leg.kind === 'walk') {
-      const isLast = i === grouped.length - 1;
-      const isFirst = i === 0;
+      const nextLeg = grouped[i + 1];
+      const isLegStart = !prevVec;
+      const isLegEnd = !nextLeg || nextLeg.legIndex !== leg.legIndex || nextLeg.kind === 'waypoint';
       const moveVerb = vehicles.includes('horse')
         ? '騎馬'
         : vehicles.includes('pig')
@@ -741,10 +839,10 @@ function buildTurnByTurnSteps(
       const customLabel =
         leg.roadName.includes('乘船') || leg.roadName.includes('下船')
           ? `${compass}${moveVerb}，${leg.roadName}`
-          : isFirst
-          ? `從「${originLabel}」出發，${compass}${moveVerb}接上道路`
-          : isLast
-          ? `${compass}${moveVerb}抵達「${destLabel}」`
+          : isLegStart
+          ? `從「${currentLegOriginLabel}」出發，${compass}${moveVerb}接上道路`
+          : isLegEnd
+          ? `${compass}${moveVerb}抵達「${legDestLabel}」`
           : `${compass}${moveVerb}前進`;
       steps.push({
         id: `step_${i}`,
@@ -752,8 +850,8 @@ function buildTurnByTurnSteps(
         instruction: customLabel,
         roadName: leg.roadName,
         directionLabel: compass,
-        turnLabel: isFirst ? '出發' : isLast ? '抵達' : moveVerb,
-        distance: 0,
+        turnLabel: isLegStart ? '出發' : isLegEnd ? '抵達' : moveVerb,
+        distance: stepDistRounded,
         focusPoint: pStart,
       });
       prevVec = { dx: startDx, dz: startDz };
@@ -775,14 +873,16 @@ function buildTurnByTurnSteps(
         ? '（豬隻）'
         : '';
 
-    const prefix =
-      i === 0
-        ? `從「${originLabel}」出發，沿著 ${leg.roadName}${modeHint}`
-        : turn === '直行'
-        ? `繼續直行進入 ${leg.roadName}${modeHint}`
-        : `${turn}進入 ${leg.roadName}${modeHint}`;
+    const nextLeg = grouped[i + 1];
+    const isEndOfLeg = !nextLeg || nextLeg.legIndex !== leg.legIndex || nextLeg.kind === 'waypoint';
 
-    const suffix = i === grouped.length - 1 ? `，前往「${destLabel}」` : '';
+    const prefix = !prevVec
+      ? `從「${currentLegOriginLabel}」出發，沿著 ${leg.roadName}${modeHint}`
+      : turn === '直行'
+      ? `繼續直行進入 ${leg.roadName}${modeHint}`
+      : `${turn}進入 ${leg.roadName}${modeHint}`;
+
+    const suffix = isEndOfLeg ? `，前往「${legDestLabel}」` : '';
     const warn = leg.isClosedWarning ? '（注意：路段標記封閉中）' : '';
 
     steps.push({
@@ -791,11 +891,14 @@ function buildTurnByTurnSteps(
       instruction: `${prefix} ${compass}前進${suffix}${warn}`,
       roadName: leg.roadName,
       roadClass: leg.roadClass,
+      highwayRoute: leg.highwayRoute,
+      elevation: leg.elevation,
       directionLabel: compass,
       turnLabel: turn,
-      distance: 0,
+      distance: stepDistRounded,
       focusPoint: pStart,
       isClosedWarning: leg.isClosedWarning,
+      driveTransitionAlert: leg.driveTransitionAlert,
     });
 
     prevVec = { dx: endDx, dz: endDz };
@@ -886,6 +989,7 @@ function attemptRoute(
                   { x: hEnd.x, z: hEnd.z },
                 ],
                 roadName: `從「${hStart.name}」傳送至「${hEnd.name}」`,
+                elevation: 0,
                 distance: 0,
               },
               ...leg2.segments,
@@ -911,16 +1015,30 @@ export function calculateRoute(
   graph: RoadGraph,
   mapData: MapData,
   vehicles: VehicleId[] = ['pedestrian'],
-  avoidClosedRoads = false
+  avoidClosedRoads = false,
+  waypoints: LocationTarget[] = []
 ): RouteResult | null {
-  const originPt = { x: origin.x, z: origin.z };
-  const destPt = { x: destination.x, z: destination.z };
+  const validWaypoints = waypoints.slice(0, 3);
+  const stopChain: LocationTarget[] = [origin, ...validWaypoints, destination];
 
-  const directDist = distance2D(originPt, destPt);
-  if (directDist < 1) {
+  // Overall bounds fallback
+  let fallbackMinX = origin.x;
+  let fallbackMaxX = origin.x;
+  let fallbackMinZ = origin.z;
+  let fallbackMaxZ = origin.z;
+  for (const pt of stopChain) {
+    fallbackMinX = Math.min(fallbackMinX, pt.x);
+    fallbackMaxX = Math.max(fallbackMaxX, pt.x);
+    fallbackMinZ = Math.min(fallbackMinZ, pt.z);
+    fallbackMaxZ = Math.max(fallbackMaxZ, pt.z);
+  }
+
+  // Same point without waypoints
+  if (validWaypoints.length === 0 && distance2D(origin, destination) < 1) {
     return {
       origin,
       destination,
+      waypoints: validWaypoints,
       preference,
       segments: [],
       steps: [
@@ -932,9 +1050,10 @@ export function calculateRoute(
           directionLabel: '原地',
           turnLabel: '抵達',
           distance: 0,
-          focusPoint: destPt,
+          focusPoint: { x: destination.x, z: destination.z },
         },
       ],
+      driveTransitions: [],
       totalDistance: 0,
       roadDistance: 0,
       walkDistance: 0,
@@ -944,80 +1063,130 @@ export function calculateRoute(
       usedTeleport: false,
       usedFerry: false,
       bounds: {
-        minX: originPt.x - 30,
-        maxX: originPt.x + 30,
-        minZ: originPt.z - 30,
-        maxZ: originPt.z + 30,
+        minX: origin.x - 30,
+        maxX: origin.x + 30,
+        minZ: origin.z - 30,
+        maxZ: origin.z + 30,
       },
     };
   }
 
-  // "斯和人能飛": ignore all roads and draw a straight line from origin to destination
+  // "斯和人能飛": straight flight leg-by-leg
   if (vehicles.includes('shiwa_fly')) {
-    const flySegments: RouteSegment[] = [
-      {
-        kind: 'fly',
-        points: [originPt, destPt],
-        roadName: '斯和人能飛（空中直飛）',
-        distance: directDist,
-      },
-    ];
-    const steps = buildTurnByTurnSteps(flySegments, origin.label, destination.label, vehicles);
+    const flySegments: RouteSegment[] = [];
+    let flyTotalDist = 0;
+
+    for (let i = 0; i < stopChain.length - 1; i++) {
+      const pA = { x: stopChain[i].x, z: stopChain[i].z };
+      const pB = { x: stopChain[i + 1].x, z: stopChain[i + 1].z };
+      const legDist = distance2D(pA, pB);
+      flyTotalDist += legDist;
+      if (legDist >= 1) {
+        flySegments.push({
+          kind: 'fly',
+          points: [pA, pB],
+          roadName: '斯和人能飛（空中直飛）',
+          elevation: 1,
+          legIndex: i,
+          distance: legDist,
+        });
+      }
+      if (i < validWaypoints.length) {
+        flySegments.push({
+          kind: 'waypoint',
+          points: [pB, pB],
+          roadName: validWaypoints[i].label,
+          elevation: 0,
+          legIndex: i,
+          distance: 0,
+        });
+      }
+    }
+
+    const steps = buildTurnByTurnSteps(
+      flySegments,
+      origin.label,
+      destination.label,
+      vehicles,
+      validWaypoints
+    );
+
     return {
       origin,
       destination,
+      waypoints: validWaypoints,
       preference,
       segments: flySegments,
       steps,
-      totalDistance: Math.round(directDist),
+      driveTransitions: [],
+      totalDistance: Math.round(flyTotalDist),
       roadDistance: 0,
       walkDistance: 0,
       teleportCount: 0,
       ferryCount: 0,
-      estimatedSeconds: Math.max(1, Math.round(directDist / 24)),
+      estimatedSeconds: Math.max(1, Math.round(flyTotalDist / 24)),
       usedTeleport: false,
       usedFerry: false,
       notice: '已啟用「斯和人能飛」，忽略所有道路直線飛往目的地。',
       bounds: {
-        minX: Math.min(originPt.x, destPt.x),
-        maxX: Math.max(originPt.x, destPt.x),
-        minZ: Math.min(originPt.z, destPt.z),
-        maxZ: Math.max(originPt.z, destPt.z),
+        minX: fallbackMinX,
+        maxX: fallbackMaxX,
+        minZ: fallbackMinZ,
+        maxZ: fallbackMaxZ,
       },
     };
   }
 
-  const attempt = attemptRoute(
-    originPt,
-    destPt,
-    preference,
-    graph,
-    mapData,
-    vehicles,
-    avoidClosedRoads
-  );
+  const attemptChain = (vehList: VehicleId[], avoidClosed: boolean) => {
+    const allSegs: RouteSegment[] = [];
+    let anyTeleport = false;
+    let firstNotice: string | undefined;
 
-  // If unreachable with current vehicles, check if enabling Boat makes it reachable; otherwise refuse navigation
+    for (let i = 0; i < stopChain.length - 1; i++) {
+      const legA = { x: stopChain[i].x, z: stopChain[i].z };
+      const legB = { x: stopChain[i + 1].x, z: stopChain[i + 1].z };
+      const distAB = distance2D(legA, legB);
+
+      if (distAB >= 1) {
+        const res = attemptRoute(legA, legB, preference, graph, mapData, vehList, avoidClosed);
+        if (!res) return null;
+        for (const s of res.segments) {
+          allSegs.push({ ...s, legIndex: i });
+        }
+        if (res.usedTeleport) anyTeleport = true;
+        if (!firstNotice && res.notice) firstNotice = res.notice;
+      }
+
+      if (i < validWaypoints.length) {
+        allSegs.push({
+          kind: 'waypoint',
+          points: [legB, legB],
+          roadName: validWaypoints[i].label,
+          elevation: 0,
+          legIndex: i,
+          distance: 0,
+        });
+      }
+    }
+    return { segments: allSegs, usedTeleport: anyTeleport, notice: firstNotice };
+  };
+
+  const attempt = attemptChain(vehicles, avoidClosedRoads);
+
   if (!attempt) {
     const canReachWithBoat =
       !vehicles.includes('boat') &&
-      attemptRoute(
-        originPt,
-        destPt,
-        preference,
-        graph,
-        mapData,
-        [...vehicles, 'boat'],
-        avoidClosedRoads
-      ) !== null;
+      attemptChain([...vehicles, 'boat'], avoidClosedRoads) !== null;
 
     if (canReachWithBoat) {
       return {
         origin,
         destination,
+        waypoints: validWaypoints,
         preference,
         segments: [],
         steps: [],
+        driveTransitions: [],
         totalDistance: 0,
         roadDistance: 0,
         walkDistance: 0,
@@ -1030,24 +1199,25 @@ export function calculateRoute(
         needsBoat: true,
         notice: '目前路線無法僅經由陸路到達，請啟用「船隻」以透過港口對渡抵達。',
         bounds: {
-          minX: Math.min(originPt.x, destPt.x),
-          maxX: Math.max(originPt.x, destPt.x),
-          minZ: Math.min(originPt.z, destPt.z),
-          maxZ: Math.max(originPt.z, destPt.z),
+          minX: fallbackMinX,
+          maxX: fallbackMaxX,
+          minZ: fallbackMinZ,
+          maxZ: fallbackMaxZ,
         },
       };
     }
 
     const blockedByClosed =
-      avoidClosedRoads &&
-      attemptRoute(originPt, destPt, preference, graph, mapData, vehicles, false) !== null;
+      avoidClosedRoads && attemptChain(vehicles, false) !== null;
 
     return {
       origin,
       destination,
+      waypoints: validWaypoints,
       preference,
       segments: [],
       steps: [],
+      driveTransitions: [],
       totalDistance: 0,
       roadDistance: 0,
       walkDistance: 0,
@@ -1060,12 +1230,12 @@ export function calculateRoute(
       needsBoat: false,
       notice: blockedByClosed
         ? '因已勾選「不走封閉路段」，目前無可通行道路抵達目的地，不予導航。'
-        : '起點與終點之間完全無法抵達，不予導航。',
+        : '起點與終點（含停靠點）之間無法抵達，不予導航。',
       bounds: {
-        minX: Math.min(originPt.x, destPt.x),
-        maxX: Math.max(originPt.x, destPt.x),
-        minZ: Math.min(originPt.z, destPt.z),
-        maxZ: Math.max(originPt.z, destPt.z),
+        minX: fallbackMinX,
+        maxX: fallbackMaxX,
+        minZ: fallbackMinZ,
+        maxZ: fallbackMaxZ,
       },
     };
   }
@@ -1081,25 +1251,53 @@ export function calculateRoute(
   let ferryCount = 0;
   let estimatedSeconds = 0;
 
-  let minX = Math.min(originPt.x, destPt.x);
-  let maxX = Math.max(originPt.x, destPt.x);
-  let minZ = Math.min(originPt.z, destPt.z);
-  let maxZ = Math.max(originPt.z, destPt.z);
+  let minX = fallbackMinX;
+  let maxX = fallbackMaxX;
+  let minZ = fallbackMinZ;
+  let maxZ = fallbackMaxZ;
 
   const offroadSpeed = getOffroadSpeed(vehicles);
+  const driveTransitions: DriveTransitionEvent[] = [];
+  const seenTransitionKeys = new Set<string>();
 
-  for (const seg of chosenSegments) {
+  for (let segIdx = 0; segIdx < chosenSegments.length; segIdx++) {
+    const seg = chosenSegments[segIdx];
     for (const pt of seg.points) {
       minX = Math.min(minX, pt.x);
       maxX = Math.max(maxX, pt.x);
       minZ = Math.min(minZ, pt.z);
       maxZ = Math.max(maxZ, pt.z);
     }
+
+    if (seg.driveTransitions) {
+      for (const dt of seg.driveTransitions) {
+        const key = `${Math.round(dt.x)},${Math.round(dt.z)}@${segIdx}`;
+        const coordOnly = `${Math.round(dt.x)},${Math.round(dt.z)}`;
+        if (!seenTransitionKeys.has(coordOnly)) {
+          seenTransitionKeys.add(coordOnly);
+          driveTransitions.push({
+            id: `dt_${key}`,
+            x: dt.x,
+            z: dt.z,
+            type: dt.type,
+            roadName: seg.roadName,
+            segmentIndex: segIdx,
+            distanceAlongRoute: totalDistance + dt.distanceAlongSeg,
+            alertText: formatDriveTransitionAlert(dt.type),
+          });
+        }
+      }
+    }
+
+    if (seg.kind === 'waypoint') {
+      continue;
+    }
     if (seg.kind === 'teleport') {
       teleportCount += 1;
       estimatedSeconds += 2;
       continue;
     }
+
     totalDistance += seg.distance;
     if (seg.kind === 'ferry') {
       ferryCount += 1;
@@ -1116,14 +1314,22 @@ export function calculateRoute(
     }
   }
 
-  const steps = buildTurnByTurnSteps(chosenSegments, origin.label, destination.label, vehicles);
+  const steps = buildTurnByTurnSteps(
+    chosenSegments,
+    origin.label,
+    destination.label,
+    vehicles,
+    validWaypoints
+  );
 
   return {
     origin,
     destination,
+    waypoints: validWaypoints,
     preference,
     segments: chosenSegments,
     steps,
+    driveTransitions,
     totalDistance: Math.round(totalDistance),
     roadDistance: Math.round(roadDistance),
     walkDistance: Math.round(walkDistance),
@@ -1135,4 +1341,113 @@ export function calculateRoute(
     notice,
     bounds: { minX, maxX, minZ, maxZ },
   };
+}
+
+export function findServicesNearRoute(
+  route: RouteResult,
+  buildings: MapBuilding[],
+  maxDistance = 100
+): NearbyRouteService[] {
+  if (!route || route.unreachable || route.segments.length === 0) return [];
+
+  const excludedIds = new Set<string>();
+  if (route.origin.buildingId) excludedIds.add(route.origin.buildingId);
+  if (route.destination.buildingId) excludedIds.add(route.destination.buildingId);
+  for (const wp of route.waypoints ?? []) {
+    if (wp.buildingId) excludedIds.add(wp.buildingId);
+  }
+
+  // Precompute cumulative distance at start of each segment (skipping teleport/waypoint)
+  const segStarts: number[] = [];
+  let accum = 0;
+  for (const seg of route.segments) {
+    segStarts.push(accum);
+    if (seg.kind !== 'teleport' && seg.kind !== 'waypoint') {
+      accum += seg.distance;
+    }
+  }
+
+  const results: NearbyRouteService[] = [];
+
+  for (const b of buildings) {
+    if (b.type !== 'gas_station' && b.type !== 'system_shop') continue;
+    if (excludedIds.has(b.id)) continue;
+
+    let bestDist = Infinity;
+    let bestAlong = 0;
+
+    for (let i = 0; i < route.segments.length; i++) {
+      const seg = route.segments[i];
+      if (seg.kind === 'teleport' || seg.kind === 'waypoint' || seg.points.length < 2) continue;
+
+      const d = distancePointToPolyline(b, seg.points);
+      if (d < bestDist) {
+        bestDist = d;
+        const pStart = seg.points[0];
+        const pEnd = seg.points[seg.points.length - 1];
+        const proj = projectPointOnSegment(b, pStart, pEnd);
+        bestAlong = segStarts[i] + proj.t * seg.distance;
+      }
+    }
+
+    if (bestDist <= maxDistance) {
+      results.push({
+        building: b,
+        distanceToRoute: Math.round(bestDist),
+        alongDistance: Math.round(bestAlong),
+      });
+    }
+  }
+
+  results.sort((a, b) => a.alongDistance - b.alongDistance || a.distanceToRoute - b.distanceToRoute);
+  return results;
+}
+
+export function formatRouteAsRoadbook(route: RouteResult): string {
+  const mins = Math.floor(route.estimatedSeconds / 60);
+  const secs = route.estimatedSeconds % 60;
+  const durStr =
+    mins > 0 ? (secs > 0 ? `${mins}分${secs}秒` : `${mins}分鐘`) : `${secs}秒`;
+
+  const lines: string[] = [];
+  const stopsPart =
+    route.waypoints && route.waypoints.length > 0
+      ? ` → ${route.waypoints.map((w) => w.label).join(' → ')}`
+      : '';
+  lines.push(`【維爾多地圖 行程路書】`);
+  lines.push(`路線：${route.origin.label}${stopsPart} → ${route.destination.label}`);
+  lines.push(`總距離：約 ${Math.round(route.totalDistance)} 格 ｜ 預估耗時：${durStr}`);
+
+  if (route.driveTransitions && route.driveTransitions.length > 0) {
+    lines.push(`⚠️ 注意：沿途將經過 ${route.driveTransitions.length} 處靠左/靠右行駛切換點`);
+  }
+
+  lines.push('');
+  lines.push('【逐步導航指引】');
+  route.steps.forEach((step, idx) => {
+    const shield = step.highwayRoute ? `[${step.highwayRoute}] ` : '';
+    const distPart = step.distance > 0 ? `（約 ${step.distance} 格）` : '';
+    const elevPart =
+      step.elevation && step.elevation < 0
+        ? '[地下道] '
+        : step.elevation && step.elevation > 0
+        ? '[高架] '
+        : '';
+    lines.push(`${idx + 1}. ${shield}${elevPart}${step.instruction}${distPart}`);
+    if (step.driveTransitionAlert) {
+      lines.push(`   ↳ ⚠️ ${step.driveTransitionAlert}`);
+    }
+  });
+
+  lines.push('');
+  lines.push('【關鍵座標 / 傳送指令】');
+  lines.push(`起點 ${route.origin.label}：/tp @s ${Math.round(route.origin.x)} ~ ${Math.round(route.origin.z)}`);
+  if (route.waypoints) {
+    route.waypoints.forEach((wp, i) => {
+      lines.push(`停靠站 ${i + 1} ${wp.label}：/tp @s ${Math.round(wp.x)} ~ ${Math.round(wp.z)}`);
+    });
+  }
+  lines.push(`終點 ${route.destination.label}：/tp @s ${Math.round(route.destination.x)} ~ ${Math.round(route.destination.z)}`);
+
+  return lines.join('\n');
 }

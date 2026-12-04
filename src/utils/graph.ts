@@ -9,10 +9,28 @@ export interface GraphNode {
   isVirtual?: boolean;
   isInterchange?: boolean;
   interchangeName?: string;
+  driveTransition?: string;
+}
+
+export interface TunnelPortal {
+  nodeId: string;
+  x: number;
+  z: number;
 }
 
 export function isGradeSeparatedRoadClass(roadClass: RoadClass): boolean {
   return roadClass === 'highway' || roadClass === 'expressway';
+}
+
+export function extractHighwayRoute(
+  roadClass?: string,
+  name?: string,
+  explicitRoute?: string
+): string | undefined {
+  if (explicitRoute && explicitRoute.trim()) return explicitRoute.trim().toUpperCase();
+  if (roadClass !== 'highway' || !name) return undefined;
+  const match = name.trim().match(/^(E\d+)\b/i);
+  return match ? match[1].toUpperCase() : undefined;
 }
 
 export interface GraphEdge {
@@ -24,6 +42,8 @@ export interface GraphEdge {
   length: number;
   speedWeight: number;
   oneWay: boolean;
+  elevation: number;
+  highwayRoute?: string;
   isConnector?: boolean;
   isInterchangeRamp?: boolean;
 }
@@ -32,6 +52,7 @@ export interface RoadGraph {
   nodes: Map<string, GraphNode>;
   edges: GraphEdge[];
   adj: Map<string, GraphEdge[]>;
+  tunnelPortals: TunnelPortal[];
   bounds: {
     minX: number;
     maxX: number;
@@ -68,9 +89,14 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
     if (existing) {
       idToCanonical.set(n.id, existing);
       const canonNode = nodes.get(existing);
-      if (canonNode && n.isInterchange) {
-        canonNode.isInterchange = true;
-        if (n.interchangeName) canonNode.interchangeName = n.interchangeName;
+      if (canonNode) {
+        if (n.isInterchange) {
+          canonNode.isInterchange = true;
+          if (n.interchangeName) canonNode.interchangeName = n.interchangeName;
+        }
+        if (n.driveTransition && !canonNode.driveTransition) {
+          canonNode.driveTransition = n.driveTransition;
+        }
       }
     } else {
       coordToCanonical.set(key, n.id);
@@ -81,6 +107,7 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
         z: n.z,
         isInterchange: n.isInterchange,
         interchangeName: n.interchangeName,
+        driveTransition: n.driveTransition,
       });
     }
 
@@ -200,10 +227,7 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
     edgeSplits.get(edgeIdx)!.push({ t, nodeId });
   };
 
-  // 2. T-junction snapping:
-  //    - Surface nodes snap to surface edges within 5 blocks (matching elevation)
-  //    - Highway/Expressway nodes ONLY connect to surface roads if marked isInterchange and not a highway-only 系統 (<= 12 blocks)
-  //    - Highway/Expressway nodes can snap to other Highway/Expressway edges (<= 5 blocks) for direct transfer
+  // 2. T-junction snapping
   const SNAP_TOLERANCE = 5.0;
   const IC_SNAP_TOLERANCE = 12.0;
   const canonicalNodeList = Array.from(nodes.values());
@@ -223,12 +247,9 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
       const edgeElev = edge.elevation ?? 0;
 
       if (edgeIsGS) {
-        // Surface-only nodes can NEVER snap mid-span onto highways/expressways
         if (!nodeIsGS) continue;
       } else {
-        // Non-interchange (or highway-to-highway 系統) highway/expressway nodes do NOT snap onto surface roads
         if (nodeIsGS && (!isInterchange || isSystemInterchange)) continue;
-        // Surface nodes only snap onto edges on a matching elevation
         if (!isInterchange && elevSet && !elevSet.has(edgeElev)) continue;
       }
 
@@ -242,6 +263,7 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
         const distToB = distance2D(proj.point, b);
         const isIcRamp = !edgeIsGS && isInterchange;
         const connName = isIcRamp ? formatRampName(node.interchangeName) : edge.name;
+        const routeBadge = extractHighwayRoute(edge.roadClass, edge.name, edge.highwayRoute);
 
         if (distToA <= SNAP_TOLERANCE) {
           const d = distance2D(node, a);
@@ -255,6 +277,8 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
               length: d,
               speedWeight: edge.speedWeight ?? getRoadStyle(edge.roadClass).defaultSpeedWeight,
               oneWay: false,
+              elevation: edgeElev,
+              highwayRoute: routeBadge,
               isConnector: true,
               isInterchangeRamp: isIcRamp,
             });
@@ -271,12 +295,13 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
               length: d,
               speedWeight: edge.speedWeight ?? getRoadStyle(edge.roadClass).defaultSpeedWeight,
               oneWay: false,
+              elevation: edgeElev,
+              highwayRoute: routeBadge,
               isConnector: true,
               isInterchangeRamp: isIcRamp,
             });
           }
         } else {
-          // Interior T-junction
           const splitNodeId =
             proj.distance < 0.5 ? node.id : ensureSplitPointNode(proj.point, edgeElev);
           addSplit(ei, proj.t, splitNodeId);
@@ -291,6 +316,8 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
               length: d,
               speedWeight: edge.speedWeight ?? getRoadStyle(edge.roadClass).defaultSpeedWeight,
               oneWay: false,
+              elevation: edgeElev,
+              highwayRoute: routeBadge,
               isConnector: true,
               isInterchangeRamp: isIcRamp,
             });
@@ -300,10 +327,7 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
     }
   }
 
-  // 3. X-crossing splitting:
-  //    - Surface roads cross surface roads at the same elevation
-  //    - Highways/expressways cross other highways/expressways at the same elevation (direct transfer)
-  //    - Different elevations or grade-separated vs surface NEVER connect mid-span
+  // 3. X-crossing splitting
   for (let i = 0; i < cleanEdges.length; i++) {
     for (let j = i + 1; j < cleanEdges.length; j++) {
       const e1 = cleanEdges[i];
@@ -362,6 +386,8 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
     const rawEuclid = distance2D(nodes.get(e.fromCanon)!, nodes.get(e.toCanon)!);
     const scaleFactor =
       e.length && rawEuclid > 0.1 ? Math.max(0.5, Math.min(2.0, e.length / rawEuclid)) : 1;
+    const elev = e.elevation ?? 0;
+    const hwRoute = extractHighwayRoute(e.roadClass, e.name, e.highwayRoute);
 
     if (splits.length === 0) {
       const ge: GraphEdge = {
@@ -373,6 +399,8 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
         length: e.length && e.length > 0 ? e.length : rawEuclid,
         speedWeight,
         oneWay: Boolean(e.oneWay),
+        elevation: elev,
+        highwayRoute: hwRoute,
       };
       edges.push(ge);
       pushAdjacency(ge);
@@ -380,7 +408,6 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
       const ordered = [{ t: 0, nodeId: e.fromCanon }, ...splits, { t: 1, nodeId: e.toCanon }]
         .sort((a, b) => a.t - b.t);
 
-      // Deduplicate consecutive identical nodeIds
       const chain: RawSplit[] = [];
       for (const item of ordered) {
         if (chain.length === 0 || chain[chain.length - 1].nodeId !== item.nodeId) {
@@ -402,6 +429,8 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
           length: Math.max(0.1, segLen),
           speedWeight,
           oneWay: Boolean(e.oneWay),
+          elevation: elev,
+          highwayRoute: hwRoute,
         };
         edges.push(ge);
         pushAdjacency(ge);
@@ -412,6 +441,25 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
   for (const conn of extraConnectors) {
     edges.push(conn);
     pushAdjacency(conn);
+  }
+
+  // 4b. Identify tunnel portals (where underground elevation < 0 connects directly to elevation >= 0)
+  const portalMap = new Map<string, { hasUnderground: boolean; hasSurface: boolean }>();
+  for (const e of edges) {
+    if (e.isConnector) continue;
+    for (const nid of [e.from, e.to]) {
+      const st = portalMap.get(nid) ?? { hasUnderground: false, hasSurface: false };
+      if (e.elevation < 0) st.hasUnderground = true;
+      else st.hasSurface = true;
+      portalMap.set(nid, st);
+    }
+  }
+  const tunnelPortals: TunnelPortal[] = [];
+  for (const [nid, st] of portalMap.entries()) {
+    if (st.hasUnderground && st.hasSurface) {
+      const n = nodes.get(nid);
+      if (n) tunnelPortals.push({ nodeId: nid, x: n.x, z: n.z });
+    }
   }
 
   // 5. Compute overall map bounds
@@ -446,6 +494,7 @@ export function buildRoadGraph(mapData: MapData): RoadGraph {
     nodes,
     edges,
     adj,
+    tunnelPortals,
     bounds: { minX, maxX, minZ, maxZ },
   };
 }

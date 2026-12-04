@@ -1,7 +1,18 @@
-import { MapBuilding, MapDistrict, Point2D } from '../types/map';
+import { MapBuilding, MapDistrict, MapLabel, Point2D } from '../types/map';
 
 export function distance2D(a: Point2D, b: Point2D): number {
   return Math.hypot(b.x - a.x, b.z - a.z);
+}
+
+export function distancePointToPolyline(p: Point2D, points: Point2D[]): number {
+  if (points.length === 0) return Infinity;
+  if (points.length === 1) return distance2D(p, points[0]);
+  let minD = Infinity;
+  for (let i = 0; i < points.length - 1; i++) {
+    const proj = projectPointOnSegment(p, points[i], points[i + 1]);
+    if (proj.distance < minD) minD = proj.distance;
+  }
+  return minD;
 }
 
 export function projectPointOnSegment(
@@ -110,6 +121,41 @@ export function findDistrictForPoint(p: Point2D, districts?: MapDistrict[]): str
     }
   }
   return null;
+}
+
+export function findRegionLabelForPoint(
+  p: Point2D,
+  districts?: MapDistrict[],
+  labels?: MapLabel[],
+  fallbackName = '維爾多境內'
+): string {
+  const fromPoly = findDistrictForPoint(p, districts);
+  if (fromPoly) return fromPoly;
+  if (!labels || labels.length === 0) return fallbackName;
+
+  let nearestLarge: { name: string; dist: number } | null = null;
+  let nearestMedium: { name: string; dist: number } | null = null;
+
+  for (const lbl of labels) {
+    const dist = Math.hypot(lbl.x - p.x, lbl.z - p.z);
+    if (lbl.tier === 'large') {
+      if (!nearestLarge || dist < nearestLarge.dist) {
+        nearestLarge = { name: lbl.name, dist };
+      }
+    } else if (lbl.tier === 'medium') {
+      if (!nearestMedium || dist < nearestMedium.dist) {
+        nearestMedium = { name: lbl.name, dist };
+      }
+    }
+  }
+
+  if (nearestLarge && nearestMedium && nearestMedium.dist <= 650) {
+    if (nearestLarge.name === nearestMedium.name) return nearestLarge.name;
+    return `${nearestLarge.name} · ${nearestMedium.name}`;
+  }
+  if (nearestMedium && nearestMedium.dist <= 450) return nearestMedium.name;
+  if (nearestLarge) return nearestLarge.name;
+  return fallbackName;
 }
 
 export function isPointInBuilding(p: Point2D, b: MapBuilding, pointHitRadiusBlocks: number): boolean {

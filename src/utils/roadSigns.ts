@@ -1,5 +1,5 @@
 import { Point2D, RouteResult } from '../types/map';
-import { GraphNode, RoadGraph } from './graph';
+import { GraphNode, RoadGraph, extractHighwayRoute } from './graph';
 
 export interface UpcomingExitInfo {
   name: string;
@@ -10,6 +10,7 @@ export interface UpcomingExitInfo {
 
 export interface HighwaySignData {
   highwayName: string;
+  highwayRoute?: string;
   nextExit: UpcomingExitInfo | null;
   nextNextExit: UpcomingExitInfo | null;
 }
@@ -19,6 +20,8 @@ export interface IntersectionSignData {
   crossRoadNames: string[];
   upcomingTurnLabel?: string;
   nextRoadName?: string;
+  nextRoadHighwayRoute?: string;
+  nextTurnSegmentIndex?: number;
 }
 
 export interface ActiveRoadSign {
@@ -83,7 +86,6 @@ function getCrossRoadsAtPoint(
   const nodes = lookup.coordToNodes.get(coordKey(pt));
   if (!nodes) return { namedCrossRoads: [], totalConnectedRoads: 0 };
 
-  // Find nodes at this coordinate that actually carry currentRoadName (preserving grade_separated isolation)
   let matchingNodes = nodes.filter((n) =>
     (graph.adj.get(n.id) ?? []).some((e) => e.name === currentRoadName)
   );
@@ -131,6 +133,7 @@ export function getActiveRoadSign(
 
     const upcomingExits: UpcomingExitInfo[] = [];
     const seenNames = new Set<string>();
+    const hwRoute = extractHighwayRoute(seg.roadClass, seg.roadName, seg.highwayRoute);
 
     for (let i = activeSegmentIndex; i < route.segments.length; i++) {
       const s = route.segments[i];
@@ -150,7 +153,6 @@ export function getActiveRoadSign(
           segmentIndex: i,
         });
       } else if (isLeavingHighway && upcomingExits.length === 0) {
-        // Fallback if highway exits at an unlabeled node
         const fallbackName = nextSeg?.roadName ? `${nextSeg.roadName}方向` : '前方出口';
         upcomingExits.push({
           name: fallbackName,
@@ -169,6 +171,7 @@ export function getActiveRoadSign(
       mode: 'highway',
       highway: {
         highwayName: seg.roadName,
+        highwayRoute: hwRoute,
         nextExit: upcomingExits[0] ?? null,
         nextNextExit: upcomingExits[1] ?? null,
       },
@@ -185,7 +188,6 @@ export function getActiveRoadSign(
       ? route.steps[seg.stepIndex + 1]
       : undefined;
 
-  // Scan ahead along current road segments to find the next meaningful intersection
   for (let i = activeSegmentIndex; i < route.segments.length; i++) {
     const s = route.segments[i];
     if (s.kind !== 'road' || s.roadClass === 'highway') break;
@@ -229,6 +231,9 @@ export function getActiveRoadSign(
             isFinalLegOnThisRoad && nextStep?.kind === 'road' ? upcomingTurnLabel : undefined,
           nextRoadName:
             isFinalLegOnThisRoad && nextStep?.kind === 'road' ? nextStep.roadName : undefined,
+          nextRoadHighwayRoute:
+            isFinalLegOnThisRoad && nextStep?.kind === 'road' ? nextStep.highwayRoute : undefined,
+          nextTurnSegmentIndex: i,
         },
       };
     }

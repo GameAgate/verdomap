@@ -34,6 +34,7 @@ export interface MapNode {
   overpassEdgeIds?: string[];
   isInterchange?: boolean;
   interchangeName?: string;
+  driveTransition?: 'rhd_to_lhd' | 'lhd_to_rhd' | string;
 }
 
 export interface MapEdge {
@@ -85,6 +86,14 @@ export interface Point2D {
   z: number;
 }
 
+export interface MapArea {
+  id: string;
+  kind?: string;
+  name?: string;
+  points: Point2D[];
+  color?: string;
+}
+
 export interface MapDistrict {
   id: string;
   name: string;
@@ -121,6 +130,8 @@ export interface MapData {
   buildings: MapBuilding[];
   labels?: MapLabel[];
   districts?: MapDistrict[];
+  waterAreas?: MapArea[];
+  greenAreas?: MapArea[];
   metroStations?: MetroStation[];
   metroEdges?: MetroEdge[];
 }
@@ -129,26 +140,60 @@ export type RoutePreference = 'fastest' | 'shortest' | 'transit';
 
 export type VehicleId = 'pedestrian' | 'ice_boat' | 'horse' | 'pig' | 'boat' | 'shiwa_fly';
 
+export type PickTarget = 'origin' | 'destination' | { waypoint: number };
+
+export interface BookmarkPlace {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  note?: string;
+  createdAt: number;
+}
+
 export interface LocationTarget {
-  kind: 'building' | 'coord' | 'road';
+  kind: 'building' | 'coord' | 'road' | 'bookmark';
   label: string;
   x: number;
   z: number;
   buildingId?: string;
   building?: MapBuilding;
+  bookmarkId?: string;
   districtName?: string;
 }
 
-export type RouteLegKind = 'walk' | 'road' | 'teleport' | 'metro' | 'ferry' | 'fly';
+export type RouteLegKind = 'walk' | 'road' | 'teleport' | 'metro' | 'ferry' | 'fly' | 'waypoint';
+
+export interface DriveTransitionMarker {
+  x: number;
+  z: number;
+  type: string;
+  distanceAlongSeg: number;
+}
+
+export interface DriveTransitionEvent {
+  id: string;
+  x: number;
+  z: number;
+  type: string;
+  roadName: string;
+  segmentIndex: number;
+  distanceAlongRoute: number;
+  alertText: string;
+}
 
 export interface RouteSegment {
   kind: RouteLegKind;
   points: Point2D[];
   roadName: string;
   roadClass?: RoadClass;
+  highwayRoute?: string;
+  elevation?: number;
+  legIndex?: number;
   distance: number;
   isClosedWarning?: boolean;
   stepIndex?: number;
+  driveTransitions?: DriveTransitionMarker[];
 }
 
 export interface RouteStep {
@@ -157,19 +202,24 @@ export interface RouteStep {
   instruction: string;
   roadName: string;
   roadClass?: RoadClass;
+  highwayRoute?: string;
+  elevation?: number;
   directionLabel: string;
   turnLabel: string;
   distance: number;
   focusPoint: Point2D;
   isClosedWarning?: boolean;
+  driveTransitionAlert?: string;
 }
 
 export interface RouteResult {
   origin: LocationTarget;
   destination: LocationTarget;
+  waypoints?: LocationTarget[];
   preference: RoutePreference;
   segments: RouteSegment[];
   steps: RouteStep[];
+  driveTransitions?: DriveTransitionEvent[];
   totalDistance: number;
   roadDistance: number;
   walkDistance: number;

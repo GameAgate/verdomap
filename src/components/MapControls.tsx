@@ -5,6 +5,7 @@ import {
   LocateFixed,
   Minus,
   Plus,
+  Radar,
   RotateCcw,
   Settings,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ interface MapControlsProps {
   mobileBottomOccupied?: boolean;
   hasActiveRoute?: boolean;
   onResetNavigation?: () => void;
+  onEnterMiniRadar?: () => void;
 }
 
 export const MapControls: React.FC<MapControlsProps> = ({
@@ -52,6 +54,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
   mobileBottomOccupied = false,
   hasActiveRoute = false,
   onResetNavigation,
+  onEnterMiniRadar,
 }) => {
   const [openMenu, setOpenMenu] = useState<'layers' | 'settings' | null>(null);
 
@@ -165,6 +168,19 @@ export const MapControls: React.FC<MapControlsProps> = ({
             <Layers className="w-4 h-4" />
             <span className="hidden md:inline">圖層</span>
           </button>
+
+          {/* Mini Radar HUD Mode Button */}
+          {onEnterMiniRadar && (
+            <button
+              type="button"
+              onClick={onEnterMiniRadar}
+              className="min-w-[44px] min-h-[44px] w-11 h-11 md:w-auto lg:min-h-[40px] lg:h-10 md:px-3.5 rounded-full md:rounded-xl border shadow-lg flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 lg:dark:bg-slate-900 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
+              title="迷你雷達模式（懸浮小地圖）"
+            >
+              <Radar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span className="hidden lg:inline">迷你雷達</span>
+            </button>
+          )}
 
           {/* Settings Button */}
           <button

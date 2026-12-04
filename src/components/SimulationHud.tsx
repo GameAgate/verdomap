@@ -1,13 +1,17 @@
 import React from 'react';
 import {
+  AlertTriangle,
   Anchor,
+  ArrowLeftRight,
   ArrowUp,
   ChevronLeft,
   ChevronRight,
   CornerUpLeft,
   CornerUpRight,
   Flag,
+  Layers,
   LocateFixed,
+  MapPin,
   Pause,
   Play,
   RotateCcw,
@@ -18,16 +22,19 @@ import {
 } from 'lucide-react';
 import { RouteResult, RouteStep } from '../types/map';
 import { ActiveRoadSign } from '../utils/roadSigns';
-import { SimulationFrame } from '../utils/simulation';
+import { SimulationFrame, SimulationTrack } from '../utils/simulation';
 
 interface SimulationHudProps {
   route: RouteResult;
   frame: SimulationFrame;
+  track: SimulationTrack;
   roadSign?: ActiveRoadSign | null;
   isPlaying: boolean;
   speedMultiplier: 0.5 | 1 | 2 | 4;
   followCamera: boolean;
   sidebarCollapsed?: boolean;
+  showRemainingDistance?: boolean;
+  showDriveTransitionAlert?: boolean;
   onTogglePlay: () => void;
   onRestart: () => void;
   onCycleSpeed: () => void;
@@ -51,6 +58,7 @@ function renderTurnIcon(step?: RouteStep) {
   if (step.kind === 'teleport') return <Sparkles className="w-6 h-6" />;
   if (step.kind === 'ferry') return <Anchor className="w-6 h-6" />;
   if (step.kind === 'fly') return <Wind className="w-6 h-6" />;
+  if (step.kind === 'waypoint') return <MapPin className="w-6 h-6" />;
   const t = step.turnLabel;
   if (t === '抵達') return <Flag className="w-6 h-6" />;
   if (t === '迴轉') return <RotateCw className="w-6 h-6" />;
@@ -59,14 +67,23 @@ function renderTurnIcon(step?: RouteStep) {
   return <ArrowUp className="w-6 h-6" />;
 }
 
+const HighwayShieldBadge: React.FC<{ code: string }> = ({ code }) => (
+  <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-emerald-700 border border-white text-white font-mono-num text-[11px] font-extrabold leading-none shadow-xs shrink-0">
+    {code}
+  </span>
+);
+
 export const SimulationHud: React.FC<SimulationHudProps> = ({
   route,
   frame,
+  track,
   roadSign,
   isPlaying,
   speedMultiplier,
   followCamera,
   sidebarCollapsed = false,
+  showRemainingDistance = true,
+  showDriveTransitionAlert = true,
   onTogglePlay,
   onRestart,
   onCycleSpeed,
@@ -84,6 +101,43 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
   const hasPrevStep = frame.currentStepIndex > 0;
   const hasNextStep = frame.currentStepIndex + 1 < route.steps.length;
 
+  const isApproachingTurn =
+    showRemainingDistance &&
+    !frame.finished &&
+    !frame.isTeleporting &&
+    frame.distanceToNextTurn > 0 &&
+    frame.distanceToNextTurn <= 30;
+
+  // Live distance to next highway exit
+  const nextExitDistBlocks =
+    showRemainingDistance && roadSign?.mode === 'highway' && roadSign.highway?.nextExit
+      ? Math.max(
+          0,
+          Math.round(
+            (track.segmentEndBlocks[roadSign.highway.nextExit.segmentIndex] ??
+              frame.currentRouteBlocks) - frame.currentRouteBlocks
+          )
+        )
+      : null;
+  const isApproachingExit = nextExitDistBlocks !== null && nextExitDistBlocks <= 30;
+
+  // Live upcoming RHD/LHD drive transition alert (within 95 blocks ahead or 12 blocks past)
+  const activeTransitionAlert = React.useMemo(() => {
+    if (!showDriveTransitionAlert || frame.finished || !route.driveTransitions || route.driveTransitions.length === 0) {
+      return null;
+    }
+    let best: { text: string; remaining: number } | null = null;
+    for (const dt of route.driveTransitions) {
+      const delta = dt.distanceAlongRoute - frame.currentRouteBlocks;
+      if (delta >= -12 && delta <= 95) {
+        if (!best || Math.abs(delta) < Math.abs(best.remaining)) {
+          best = { text: dt.alertText, remaining: Math.round(delta) };
+        }
+      }
+    }
+    return best;
+  }, [frame.currentRouteBlocks, frame.finished, route.driveTransitions, showDriveTransitionAlert]);
+
   const desktopLeftClass = sidebarCollapsed
     ? 'lg:left-44 lg:right-48'
     : 'lg:left-[472px] lg:right-48';
@@ -92,15 +146,29 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
     ? 'lg:left-40 lg:right-20'
     : 'lg:left-[412px] lg:right-20';
 
+  const activeShield = frame.currentHighwayRoute || currentStep?.highwayRoute;
+
   return (
     <>
       {/* Top Maneuver Banner + Prev/Next Step Controls + Road Sign Auxiliary Display */}
       <div
         className={`pointer-events-none fixed inset-x-0 top-16 md:top-4 md:left-[368px] md:right-48 ${desktopLeftClass} z-20 flex flex-col items-center gap-2 px-3`}
       >
-        <div className="pointer-events-auto w-full max-w-md rounded-2xl md:rounded-xl bg-emerald-700 dark:bg-emerald-800 text-white shadow-xl border border-emerald-600/60 overflow-hidden">
+        <div
+          className={`pointer-events-auto w-full max-w-md rounded-2xl md:rounded-xl text-white shadow-xl border overflow-hidden transition-colors duration-200 ${
+            isApproachingTurn
+              ? 'bg-amber-600 dark:bg-amber-700 border-amber-300/80'
+              : 'bg-emerald-700 dark:bg-emerald-800 border-emerald-600/60'
+          }`}
+        >
           <div className="px-3 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2.5 sm:gap-3">
-            <div className="w-11 h-11 rounded-xl bg-emerald-800/80 dark:bg-emerald-900/80 flex items-center justify-center shrink-0">
+            <div
+              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                isApproachingTurn
+                  ? 'bg-amber-700/90 dark:bg-amber-800/90 animate-pulse'
+                  : 'bg-emerald-800/80 dark:bg-emerald-900/80'
+              }`}
+            >
               {frame.finished ? (
                 <Flag className="w-6 h-6 text-emerald-200" />
               ) : (
@@ -108,18 +176,52 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs text-emerald-100 font-medium">
-                {frame.finished
-                  ? '模擬導航完成'
-                  : currentStep
-                  ? `${currentStep.turnLabel} · ${currentStep.directionLabel}`
-                  : '模擬導航中'}
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-white/90 font-medium">
+                <span>
+                  {frame.finished
+                    ? '模擬導航完成'
+                    : currentStep
+                    ? `${currentStep.turnLabel} · ${currentStep.directionLabel}`
+                    : '模擬導航中'}
+                </span>
+                {!frame.finished && frame.currentElevation < 0 && (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-cyan-500/30 border border-cyan-300/60 text-[10px] font-semibold text-cyan-100">
+                    <Layers className="w-2.5 h-2.5" />
+                    地下道透視中
+                  </span>
+                )}
+                {!frame.finished && frame.currentElevation > 0 && (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-black/25 text-[10px] font-semibold text-amber-100">
+                    高架橋
+                  </span>
+                )}
               </div>
-              <div className="mt-0.5 text-sm sm:text-base font-bold leading-snug truncate">
-                {frame.finished
-                  ? `已抵達「${route.destination.label}」`
-                  : currentStep?.roadName || currentStep?.instruction || '沿路線前進'}
+
+              <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                {!frame.finished && activeShield && <HighwayShieldBadge code={activeShield} />}
+                <span className="text-sm sm:text-base font-bold leading-snug truncate">
+                  {frame.finished
+                    ? `已抵達「${route.destination.label}」`
+                    : currentStep?.roadName || currentStep?.instruction || '沿路線前進'}
+                </span>
               </div>
+
+              {showRemainingDistance && !frame.finished && !frame.isTeleporting && (
+                <div className="mt-0.5 flex items-center gap-1.5 text-xs font-mono-num">
+                  <span
+                    className={`font-bold ${
+                      isApproachingTurn ? 'text-yellow-100' : 'text-emerald-100'
+                    }`}
+                  >
+                    距離下一轉彎／出口還有 {frame.distanceToNextTurn} 格
+                  </span>
+                  {isApproachingTurn && (
+                    <span className="px-1.5 py-0.2 rounded bg-white/25 text-[10px] font-bold">
+                      準備變道
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Step Prev / Next Thumb Buttons (>= 44px on mobile) */}
@@ -128,7 +230,11 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
                 type="button"
                 onClick={onPrevStep}
                 disabled={!hasPrevStep}
-                className="min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] rounded-xl bg-emerald-800/70 hover:bg-emerald-800 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                className={`min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] rounded-xl flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none ${
+                  isApproachingTurn
+                    ? 'bg-amber-700/75 hover:bg-amber-800'
+                    : 'bg-emerald-800/70 hover:bg-emerald-800'
+                }`}
                 title="上一步指引"
                 aria-label="上一步指引"
               >
@@ -138,7 +244,11 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
                 type="button"
                 onClick={onNextStep}
                 disabled={!hasNextStep}
-                className="min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] rounded-xl bg-emerald-800/70 hover:bg-emerald-800 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center transition-colors cursor-pointer"
+                className={`min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] rounded-xl flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:pointer-events-none ${
+                  isApproachingTurn
+                    ? 'bg-amber-700/75 hover:bg-amber-800'
+                    : 'bg-emerald-800/70 hover:bg-emerald-800'
+                }`}
                 title="下一步指引"
                 aria-label="下一步指引"
               >
@@ -148,8 +258,15 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
           </div>
 
           {!frame.finished && nextStep && (
-            <div className="px-4 py-1.5 bg-emerald-800/75 dark:bg-emerald-950/60 border-t border-emerald-600/40 flex items-center gap-2 text-xs text-emerald-100">
+            <div
+              className={`px-4 py-1.5 border-t flex items-center gap-2 text-xs ${
+                isApproachingTurn
+                  ? 'bg-amber-700/80 border-amber-500/40 text-amber-50'
+                  : 'bg-emerald-800/75 dark:bg-emerald-950/60 border-emerald-600/40 text-emerald-100'
+              }`}
+            >
               <span className="font-semibold shrink-0">下一步</span>
+              {nextStep.highwayRoute && <HighwayShieldBadge code={nextStep.highwayRoute} />}
               <span className="truncate">
                 {nextStep.turnLabel} · {nextStep.roadName}
               </span>
@@ -157,12 +274,45 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
           )}
         </div>
 
+        {/* RHD / LHD Drive Transition Alert Banner */}
+        {activeTransitionAlert && (
+          <div className="pointer-events-auto w-full max-w-md rounded-xl bg-amber-400 text-slate-950 border-2 border-slate-900 shadow-lg px-3.5 py-2 flex items-center gap-2.5 animate-pulse">
+            <div className="w-8 h-8 rounded-lg bg-slate-900 text-amber-300 flex items-center justify-center shrink-0">
+              <ArrowLeftRight className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-extrabold flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>{activeTransitionAlert.text}</span>
+              </div>
+              <div className="text-[11px] font-semibold text-slate-800 font-mono-num">
+                {activeTransitionAlert.remaining > 0
+                  ? `前方約 ${activeTransitionAlert.remaining} 格處切換行車方向`
+                  : '正在通過左右駕切換路口，請注意車道靠向'}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Highway Exit Overhead Sign (Green) */}
         {!frame.finished && roadSign?.mode === 'highway' && roadSign.highway && (
-          <div className="pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg bg-emerald-900 dark:bg-emerald-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
-            <div className="px-3.5 py-1.5 bg-emerald-950/55 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] font-medium text-emerald-100">
-              <span className="truncate">{roadSign.highway.highwayName}</span>
-              <span className="shrink-0">出口預告路牌</span>
+          <div
+            className={`pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg text-white border-2 shadow-lg overflow-hidden transition-colors ${
+              isApproachingExit
+                ? 'bg-amber-800 dark:bg-amber-900 border-amber-300'
+                : 'bg-emerald-900 dark:bg-emerald-950 border-white/85'
+            }`}
+          >
+            <div className="px-3.5 py-1.5 bg-black/25 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] font-medium text-emerald-100">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {roadSign.highway.highwayRoute && (
+                  <HighwayShieldBadge code={roadSign.highway.highwayRoute} />
+                )}
+                <span className="truncate">{roadSign.highway.highwayName}</span>
+              </div>
+              <span className="shrink-0 font-mono-num">
+                {nextExitDistBlocks !== null ? `距出口 ${nextExitDistBlocks} 格` : '出口預告路牌'}
+              </span>
             </div>
             <div className="px-3.5 py-2.5 flex flex-col gap-1.5">
               {roadSign.highway.nextExit && (
@@ -173,12 +323,23 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
                       {roadSign.highway.nextExit.name}
                     </span>
                   </div>
-                  {(roadSign.highway.nextExit.isPlannedExit ||
-                    roadSign.highway.nextExit.isSystemInterchange) && (
-                    <span className="text-[11px] font-semibold text-amber-300 shrink-0">
-                      {roadSign.highway.nextExit.isPlannedExit ? '預定駛出' : '系統轉接'}
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {nextExitDistBlocks !== null && (
+                      <span
+                        className={`font-mono-num text-xs font-bold ${
+                          isApproachingExit ? 'text-yellow-200' : 'text-emerald-200'
+                        }`}
+                      >
+                        {nextExitDistBlocks} 格
+                      </span>
+                    )}
+                    {(roadSign.highway.nextExit.isPlannedExit ||
+                      roadSign.highway.nextExit.isSystemInterchange) && (
+                      <span className="text-[11px] font-semibold text-amber-300">
+                        {roadSign.highway.nextExit.isPlannedExit ? '預定駛出' : '系統轉接'}
+                      </span>
+                    )}
+                  </div>
                 </div>
               )}
               {roadSign.highway.nextNextExit && (
@@ -206,7 +367,11 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
           <div className="pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg bg-blue-800 dark:bg-blue-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
             <div className="px-3.5 py-1.5 bg-blue-900/60 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] text-blue-100">
               <span className="truncate">行駛：{roadSign.intersection.currentRoadName}</span>
-              <span className="shrink-0">路口路牌</span>
+              <span className="shrink-0 font-mono-num">
+                {showRemainingDistance && frame.distanceToNextTurn > 0
+                  ? `距路口 ${frame.distanceToNextTurn} 格`
+                  : '路口路牌'}
+              </span>
             </div>
             <div className="px-3.5 py-2.5">
               <div className="flex items-baseline gap-2">
@@ -216,8 +381,12 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
                 </span>
               </div>
               {roadSign.intersection.upcomingTurnLabel && roadSign.intersection.nextRoadName && (
-                <div className="mt-1 text-[11px] text-amber-200 truncate">
-                  即將 {roadSign.intersection.upcomingTurnLabel} → {roadSign.intersection.nextRoadName}
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-amber-200 truncate">
+                  <span>即將 {roadSign.intersection.upcomingTurnLabel} →</span>
+                  {roadSign.intersection.nextRoadHighwayRoute && (
+                    <HighwayShieldBadge code={roadSign.intersection.nextRoadHighwayRoute} />
+                  )}
+                  <span className="truncate">{roadSign.intersection.nextRoadName}</span>
                 </div>
               )}
             </div>
@@ -241,7 +410,6 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
         )}
 
         <div className="pointer-events-auto w-full max-w-md rounded-2xl md:rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl px-4 py-3">
-          {/* Top row: Total Distance, Remaining Duration & Progress */}
           <div className="flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -257,7 +425,6 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
             </span>
           </div>
 
-          {/* Interactive Scrubber */}
           <div className="mt-2">
             <input
               type="range"
@@ -270,7 +437,6 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
             />
           </div>
 
-          {/* Controls row (>= 44px buttons for one-handed mobile use) */}
           <div className="mt-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button

@@ -18,6 +18,11 @@ export interface AppSettings {
   showHighwayExitSign: boolean;
   showIntersectionSign: boolean;
   headingMode: MapHeadingMode;
+  autoHideUnderground: boolean;
+  showRemainingDistance: boolean;
+  showDriveTransitionAlert: boolean;
+  miniRadarMode: boolean;
+  enableWaypoints: boolean;
 }
 
 interface SettingsContentProps {
@@ -61,6 +66,8 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
           buildings: Array.isArray(parsed.buildings) ? parsed.buildings : [],
           labels: Array.isArray(parsed.labels) ? parsed.labels : [],
           districts: Array.isArray(parsed.districts) ? parsed.districts : [],
+          waterAreas: Array.isArray(parsed.waterAreas) ? parsed.waterAreas : [],
+          greenAreas: Array.isArray(parsed.greenAreas) ? parsed.greenAreas : [],
           metroStations: Array.isArray(parsed.metroStations) ? parsed.metroStations : [],
           metroEdges: Array.isArray(parsed.metroEdges) ? parsed.metroEdges : [],
         });
@@ -176,6 +183,173 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
               }`}
             >
               {settings.showIntersectionSign && <Check className="w-3 h-3" />}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onChangeSettings({
+                ...settings,
+                showRemainingDistance: !settings.showRemainingDistance,
+              })
+            }
+            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.showRemainingDistance
+                ? 'border-blue-500/70 bg-blue-50/70 dark:bg-blue-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="font-medium">顯示下個步驟剩餘格數</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                模擬導航路牌即時倒數距離下一轉彎或出口格數
+              </div>
+            </div>
+            <span
+              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                settings.showRemainingDistance
+                  ? 'bg-blue-600 border-blue-600 text-white'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+              }`}
+            >
+              {settings.showRemainingDistance && <Check className="w-3 h-3" />}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onChangeSettings({
+                ...settings,
+                showDriveTransitionAlert: !settings.showDriveTransitionAlert,
+              })
+            }
+            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.showDriveTransitionAlert
+                ? 'border-amber-500/70 bg-amber-50/70 dark:bg-amber-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="font-medium">顯示左右駕切換警示</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                經過左右駕切換節點時顯示靠左／靠右行駛提醒
+              </div>
+            </div>
+            <span
+              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                settings.showDriveTransitionAlert
+                  ? 'bg-amber-600 border-amber-600 text-white'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+              }`}
+            >
+              {settings.showDriveTransitionAlert && <Check className="w-3 h-3" />}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Navigation & Display Feature Toggles */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+          進階圖層與導航模式
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              onChangeSettings({
+                ...settings,
+                autoHideUnderground: !settings.autoHideUnderground,
+              })
+            }
+            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.autoHideUnderground
+                ? 'border-cyan-500/70 bg-cyan-50/70 dark:bg-cyan-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="font-medium">自動隱藏地下道</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                在地面行駛時隱藏地下道，進入後自動透視浮現
+              </div>
+            </div>
+            <span
+              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                settings.autoHideUnderground
+                  ? 'bg-cyan-600 border-cyan-600 text-white'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+              }`}
+            >
+              {settings.autoHideUnderground && <Check className="w-3 h-3" />}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onChangeSettings({
+                ...settings,
+                enableWaypoints: !settings.enableWaypoints,
+              })
+            }
+            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.enableWaypoints
+                ? 'border-indigo-500/70 bg-indigo-50/70 dark:bg-indigo-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="font-medium">停靠站新增</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                允許在起終點之間新增 1～3 個中途停靠站
+              </div>
+            </div>
+            <span
+              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                settings.enableWaypoints
+                  ? 'bg-indigo-600 border-indigo-600 text-white'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+              }`}
+            >
+              {settings.enableWaypoints && <Check className="w-3 h-3" />}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const nextVal = !settings.miniRadarMode;
+              onChangeSettings({
+                ...settings,
+                miniRadarMode: nextVal,
+              });
+              if (nextVal) {
+                onAfterAction?.();
+              }
+            }}
+            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+              settings.miniRadarMode
+                ? 'border-blue-500/70 bg-blue-50/70 dark:bg-blue-950/35 text-slate-900 dark:text-slate-100'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="font-medium">迷你雷達</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                極簡懸浮視窗模式，保留指北針、所在縣市與路牌
+              </div>
+            </div>
+            <span
+              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
+                settings.miniRadarMode
+                  ? 'bg-blue-600 border-blue-600 text-white'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+              }`}
+            >
+              {settings.miniRadarMode && <Check className="w-3 h-3" />}
             </span>
           </button>
         </div>

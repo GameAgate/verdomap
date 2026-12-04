@@ -10,21 +10,28 @@ export interface SimSpan {
   segmentIndex: number;
   subIndex: number;
   kind: RouteLegKind;
+  elevation: number;
+  highwayRoute?: string;
   p0: Point2D;
   p1: Point2D;
-  ctrl?: Point2D; // quadratic control point for teleport arcs
+  ctrl?: Point2D;
   headingRad: number;
   stepIndex: number;
   startSimSec: number;
   endSimSec: number;
   segStartT: number;
   segEndT: number;
+  cumBlocksStart: number;
+  cumBlocksEnd: number;
 }
 
 export interface SimulationTrack {
   spans: SimSpan[];
   totalSimSeconds: number;
+  totalBlocks: number;
   routeEstimatedSeconds: number;
+  stepEndBlocks: number[];
+  segmentEndBlocks: number[];
   originPoint: Point2D;
   destPoint: Point2D;
 }
@@ -35,6 +42,10 @@ export interface SimulationFrame {
   currentStepIndex: number;
   activeSegmentIndex: number;
   activeSegmentT: number;
+  currentElevation: number;
+  currentHighwayRoute?: string;
+  currentRouteBlocks: number;
+  distanceToNextTurn: number;
   isTeleporting: boolean;
   progressRatio: number;
   remainingEstimatedSeconds: number;
@@ -55,7 +66,7 @@ function getSegmentSpeedBlocksPerSec(
   if (kind === 'fly') return 24 * SIM_SPEED_MULTIPLIER;
   if (kind === 'ferry') return 16 * SIM_SPEED_MULTIPLIER;
   if (kind === 'metro') return 16 * SIM_SPEED_MULTIPLIER;
-  if (kind === 'teleport') return 1;
+  if (kind === 'teleport' || kind === 'waypoint') return 1;
   if (kind === 'walk') {
     const offroadBase = vehicles.includes('horse') ? 9.0 : vehicles.includes('pig') ? 6.0 : 4.3;
     return offroadBase * SIM_SPEED_MULTIPLIER;
@@ -71,7 +82,11 @@ function getSegmentSpeedBlocksPerSec(
       : roadClass === 'avenue'
       ? 7.5
       : 5.6;
-  return base * getSurfaceMultiplier(vehicles) * SIM_SPEED_MULTIPLIER;
+  return base * getSurfaceSpeedMultiplierCompat(vehicles) * SIM_SPEED_MULTIPLIER;
+}
+
+function getSurfaceSpeedMultiplierCompat(vehicles: VehicleId[]): number {
+  return getSurfaceMultiplier(vehicles);
 }
 
 export function buildSimulationTrack(
@@ -80,13 +95,23 @@ export function buildSimulationTrack(
 ): SimulationTrack {
   const spans: SimSpan[] = [];
   let cursor = 0;
+  let cumBlocks = 0;
+
+  const stepEndBlocks = new Array(Math.max(1, route.steps.length)).fill(0);
+  const segmentEndBlocks = new Array(Math.max(1, route.segments.length)).fill(0);
 
   for (let segIdx = 0; segIdx < route.segments.length; segIdx++) {
     const seg = route.segments[segIdx];
     const pts = seg.points;
-    if (pts.length < 2) continue;
-
     const stepIndex = seg.stepIndex ?? 0;
+
+    if (seg.kind === 'waypoint' || pts.length < 2) {
+      segmentEndBlocks[segIdx] = cumBlocks;
+      if (stepIndex < stepEndBlocks.length) {
+        stepEndBlocks[stepIndex] = Math.max(stepEndBlocks[stepIndex], cumBlocks);
+      }
+      continue;
+    }
 
     if (seg.kind === 'teleport') {
       const p0 = pts[0];
@@ -102,6 +127,7 @@ export function buildSimulationTrack(
         segmentIndex: segIdx,
         subIndex: 0,
         kind: 'teleport',
+        elevation: 0,
         p0,
         p1,
         ctrl,
@@ -111,12 +137,17 @@ export function buildSimulationTrack(
         segEndT: 1,
         startSimSec: cursor,
         endSimSec: cursor + dur,
+        cumBlocksStart: cumBlocks,
+        cumBlocksEnd: cumBlocks,
       });
       cursor += dur;
+      segmentEndBlocks[segIdx] = cumBlocks;
+      if (stepIndex < stepEndBlocks.length) {
+        stepEndBlocks[stepIndex] = Math.max(stepEndBlocks[stepIndex], cumBlocks);
+      }
       continue;
     }
 
-    // Sub-segments inside polyline
     const subLengths: number[] = [];
     let polyTotal = 0;
     for (let k = 0; k < pts.length - 1; k++) {
@@ -124,7 +155,10 @@ export function buildSimulationTrack(
       subLengths.push(d);
       polyTotal += d;
     }
-    if (polyTotal < 0.01) continue;
+    if (polyTotal < 0.01) {
+      segmentEndBlocks[segIdx] = cumBlocks;
+      continue;
+    }
 
     const speed = getSegmentSpeedBlocksPerSec(seg.kind, seg.roadClass, vehicles);
     let accum = 0;
@@ -137,11 +171,16 @@ export function buildSimulationTrack(
       accum += subLen;
       const segEndT = accum / polyTotal;
       const dur = Math.max(0.01, subLen / speed);
+      const bStart = cumBlocks;
+      cumBlocks += subLen;
+      const bEnd = cumBlocks;
 
       spans.push({
         segmentIndex: segIdx,
         subIndex: k,
         kind: seg.kind,
+        elevation: seg.elevation ?? 0,
+        highwayRoute: seg.highwayRoute,
         p0,
         p1,
         headingRad: Math.atan2(p1.z - p0.z, p1.x - p0.x),
@@ -150,15 +189,32 @@ export function buildSimulationTrack(
         segEndT,
         startSimSec: cursor,
         endSimSec: cursor + dur,
+        cumBlocksStart: bStart,
+        cumBlocksEnd: bEnd,
       });
       cursor += dur;
+    }
+
+    segmentEndBlocks[segIdx] = cumBlocks;
+    if (stepIndex < stepEndBlocks.length) {
+      stepEndBlocks[stepIndex] = Math.max(stepEndBlocks[stepIndex], cumBlocks);
+    }
+  }
+
+  // Forward fill any zero-distance stepEndBlocks (like waypoint stops) so ordering stays monotonic
+  for (let i = 1; i < stepEndBlocks.length; i++) {
+    if (stepEndBlocks[i] < stepEndBlocks[i - 1]) {
+      stepEndBlocks[i] = stepEndBlocks[i - 1];
     }
   }
 
   return {
     spans,
     totalSimSeconds: Math.max(0.5, cursor),
+    totalBlocks: cumBlocks,
     routeEstimatedSeconds: route.estimatedSeconds,
+    stepEndBlocks,
+    segmentEndBlocks,
     originPoint: { x: route.origin.x, z: route.origin.z },
     destPoint: { x: route.destination.x, z: route.destination.z },
   };
@@ -182,6 +238,9 @@ export function evaluateSimulationAt(
       currentStepIndex: 0,
       activeSegmentIndex: 0,
       activeSegmentT: 1,
+      currentElevation: 0,
+      currentRouteBlocks: track.totalBlocks,
+      distanceToNextTurn: 0,
       isTeleporting: false,
       progressRatio: 1,
       remainingEstimatedSeconds: 0,
@@ -193,7 +252,6 @@ export function evaluateSimulationAt(
   const progressRatio = clamped / track.totalSimSeconds;
   const finished = clamped >= track.totalSimSeconds - 1e-4;
 
-  // Binary or linear search for active span
   let idx = track.spans.length - 1;
   for (let i = 0; i < track.spans.length; i++) {
     if (clamped <= track.spans[i].endSimSec) {
@@ -210,7 +268,6 @@ export function evaluateSimulationAt(
   let headingRad = span.headingRad;
 
   if (span.kind === 'teleport' && span.ctrl) {
-    // Ease in/out along quadratic Bezier arc
     const easedT = localT < 0.5 ? 2 * localT * localT : 1 - Math.pow(-2 * localT + 2, 2) / 2;
     const omt = 1 - easedT;
     position = {
@@ -227,7 +284,6 @@ export function evaluateSimulationAt(
       x: span.p0.x + (span.p1.x - span.p0.x) * localT,
       z: span.p0.z + (span.p1.z - span.p0.z) * localT,
     };
-    // Smooth corner turn into the next non-teleport span near end of current span
     if (localT > 0.78 && idx + 1 < track.spans.length) {
       const nextSpan = track.spans[idx + 1];
       if (nextSpan.kind !== 'teleport') {
@@ -244,6 +300,11 @@ export function evaluateSimulationAt(
   }
 
   const activeSegmentT = span.segStartT + (span.segEndT - span.segStartT) * localT;
+  const currentRouteBlocks =
+    span.cumBlocksStart + (span.cumBlocksEnd - span.cumBlocksStart) * localT;
+  const stepEnd = track.stepEndBlocks[span.stepIndex] ?? track.totalBlocks;
+  const distanceToNextTurn = finished ? 0 : Math.max(0, Math.round(stepEnd - currentRouteBlocks));
+
   const remainingEstimatedSeconds = finished
     ? 0
     : Math.max(1, Math.round(track.routeEstimatedSeconds * (1 - progressRatio)));
@@ -254,6 +315,10 @@ export function evaluateSimulationAt(
     currentStepIndex: span.stepIndex,
     activeSegmentIndex: span.segmentIndex,
     activeSegmentT,
+    currentElevation: span.elevation,
+    currentHighwayRoute: span.highwayRoute,
+    currentRouteBlocks,
+    distanceToNextTurn,
     isTeleporting: span.kind === 'teleport',
     progressRatio,
     remainingEstimatedSeconds,

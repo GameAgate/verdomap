@@ -1,13 +1,62 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-interface ChangelogEntry {
-  version: string;
-  date: string;
+interface ChangelogSection {
+  heading: string;
   items: string[];
 }
 
+interface ChangelogEntry {
+  version: string;
+  date: string;
+  items?: string[];
+  sections?: ChangelogSection[];
+}
+
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: 'V1.0',
+    date: '26/12/4',
+    sections: [
+      {
+        heading: '1. 地圖視覺與路網升級',
+        items: [
+          '高架橋分層：支援顯示 elevation: 1 高架路段，並加入立體陰影與浮起效果，讓複雜立體交叉路口一目了然。',
+          '地下道動態顯示：可於設定開啟地面行駛時自動隱藏地下道以保持畫面清爽；一旦導航或玩家座標進入地下道區段，地面道路將自動淡化，地下道與地下設施隨即高亮浮現。',
+          '國道盾牌與道路標示：地圖沿線與導航路牌正式支援顯示 E4、E5 等高速公路盾牌徽章。',
+          '日夜模式與遊戲時間連動：支援切換日間亮色地圖／夜間暗色導航模式，夜間行駛時具備高對比公路發光邊框，雙螢幕跑圖更護眼。',
+        ],
+      },
+      {
+        heading: '2. 智慧導航體驗強化',
+        items: [
+          '下個步驟剩餘格數：模擬導航期間，頂部路牌即時倒數距離下一個轉彎或出口的剩餘格數，接近路口前自動變色提醒準備變道。',
+          '高速公路交流道預告：行駛於 E4、E5 等國道時，畫面將顯示半透明預告牌，提前通知下一個交流道名稱與距離。',
+          '左右駕切換警示（RHD / LHD）：路線經過左右駕切換節點（如神宮寺縣道）時，導航頂部跳出「前方靠左 / 靠右行駛切換」警示，並在路線上標註切換點。',
+          '自訂途經點：支援在起點與終點之間新增 1～3 個中途停靠站，自動串接多段最佳路徑。',
+          '順路設施篩選：路線規劃完成後，可一鍵搜尋距離路線 100 格以內的加油站或商店，點擊即可直接加入為停靠站。',
+          '手動座標定位與即時追蹤：支援輸入目前 (X, Z) 座標即時定位與偏離預覽。',
+        ],
+      },
+      {
+        heading: '3. 玩家實用與社群工具',
+        items: [
+          '地標詳細資訊卡（POI 百科）：點擊地圖上的加油站、交易所、傳送廳或景點，可一鍵複製 /tp 指令或座標，並直接設為起終點。',
+          '私人地標書籤（本機儲存）：支援將秘密基地或常去地點儲存為私人書籤（保存於瀏覽器 LocalStorage），可直接作為導航起終點。',
+          '迷你雷達 HUD 模式：新增極簡懸浮視窗模式，隱藏側邊欄與非必要按鈕，僅保留指北針、所在縣市、下一路口路牌與簡化地圖。',
+          '路線分享與路書匯出：起終點與載具偏好自動寫入網址，並支援一鍵複製純文字版行程路書分享給其他玩家。',
+        ],
+      },
+      {
+        heading: '4. 製圖與維護工具',
+        items: ['內建地圖資料庫匯入與路網連通性支援，協助後續地圖更新與維護。'],
+      },
+      {
+        heading: '5. 地圖更新',
+        items: ['修正格魯卡縣部分繪製錯誤問題', '新增南平縣'],
+      },
+    ],
+  },
   {
     version: 'V0.2',
     date: '26/12/4',
@@ -69,7 +118,7 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ open, onClose })
       aria-labelledby="changelog-modal-title"
     >
       <div
-        className="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
@@ -91,26 +140,46 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ open, onClose })
 
         <div className="p-5 max-h-[75vh] overflow-y-auto custom-scrollbar divide-y divide-slate-100 dark:divide-slate-800">
           {CHANGELOG_ENTRIES.map((entry, idx) => (
-            <section
-              key={entry.version}
-              className={idx === 0 ? 'pb-5' : 'pt-5 pb-1'}
-            >
+            <section key={entry.version} className={idx === 0 ? 'pb-5' : 'pt-5 pb-5 last:pb-1'}>
               <div className="flex items-baseline justify-between gap-3">
-                <h3 className="font-mono-num text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <h3 className="font-mono-num text-sm font-bold text-slate-900 dark:text-slate-100">
                   {entry.version}
                 </h3>
                 <span className="font-mono-num text-xs text-slate-500 dark:text-slate-400">
                   {entry.date}
                 </span>
               </div>
-              <ul className="mt-2.5 space-y-1.5 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                {entry.items.map((line) => (
-                  <li key={line} className="flex items-start gap-2">
-                    <span className="text-slate-400 dark:text-slate-500 select-none">•</span>
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
+
+              {entry.sections && entry.sections.length > 0 && (
+                <div className="mt-3 space-y-3">
+                  {entry.sections.map((sec) => (
+                    <div key={sec.heading}>
+                      <h4 className="text-xs font-semibold text-blue-700 dark:text-blue-400 mb-1.5">
+                        {sec.heading}
+                      </h4>
+                      <ul className="space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                        {sec.items.map((line) => (
+                          <li key={line} className="flex items-start gap-2">
+                            <span className="text-slate-400 dark:text-slate-500 select-none">•</span>
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {entry.items && entry.items.length > 0 && (
+                <ul className="mt-2.5 space-y-1.5 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                  {entry.items.map((line) => (
+                    <li key={line} className="flex items-start gap-2">
+                      <span className="text-slate-400 dark:text-slate-500 select-none">•</span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           ))}
         </div>

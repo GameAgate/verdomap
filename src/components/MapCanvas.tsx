@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBuildingStyle, getRoadStyle } from '../constants/mapStyles';
 import {
+  BookmarkPlace,
   CameraState,
   LayerVisibility,
   MapBuilding,
   MapData,
   MapEdge,
   MapHeadingMode,
+  PickTarget,
   Point2D,
   RouteResult,
 } from '../types/map';
@@ -16,6 +18,7 @@ import {
   isPointInBuilding,
   projectPointOnSegment,
 } from '../utils/geometry';
+import { TunnelPortal, extractHighwayRoute } from '../utils/graph';
 import { SimulationFrame } from '../utils/simulation';
 
 interface MapCanvasProps {
@@ -31,8 +34,16 @@ interface MapCanvasProps {
   customPin: { x: number; z: number; label?: string } | null;
   route: RouteResult | null;
   simFrame?: SimulationFrame | null;
-  pickMode: 'origin' | 'destination' | null;
+  trackedPosition?: Point2D | null;
+  tunnelPortals?: TunnelPortal[];
+  isUndergroundView?: boolean;
+  autoHideUnderground?: boolean;
+  showDriveTransitionAlert?: boolean;
+  bookmarks?: BookmarkPlace[];
+  isMiniRadar?: boolean;
+  pickMode: PickTarget | null;
   onSelectBuilding: (building: MapBuilding) => void;
+  onSelectBookmark?: (bookmark: BookmarkPlace) => void;
   onMapClickEmpty: (worldPoint: Point2D) => void;
   onCursorMove: (worldPoint: Point2D | null) => void;
 }
@@ -64,6 +75,36 @@ const DISTRICT_COLORS_DARK = [
   'rgba(236, 72, 153, 0.14)',
 ];
 
+function drawHighwayShield(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  code: string
+) {
+  ctx.save();
+  ctx.font = '800 10.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
+  const tw = ctx.measureText(code).width;
+  const w = Math.max(24, tw + 11);
+  const h = 17;
+  ctx.shadowColor = 'rgba(0,0,0,0.22)';
+  ctx.shadowBlur = 3;
+  ctx.shadowOffsetY = 1;
+  ctx.fillStyle = '#15803D';
+  ctx.beginPath();
+  ctx.roundRect(sx - w / 2, sy - h / 2, w, h, 4);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(code, sx, sy + 0.5);
+  ctx.restore();
+}
+
 export const MapCanvas: React.FC<MapCanvasProps> = ({
   mapData,
   camera,
@@ -77,8 +118,16 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   customPin,
   route,
   simFrame,
+  trackedPosition = null,
+  tunnelPortals = [],
+  isUndergroundView = false,
+  autoHideUnderground = false,
+  showDriveTransitionAlert = true,
+  bookmarks = [],
+  isMiniRadar = false,
   pickMode,
   onSelectBuilding,
+  onSelectBookmark,
   onMapClickEmpty,
   onCursorMove,
 }) => {
@@ -94,7 +143,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     containerH: number;
   } | null>(null);
 
-  // Drag / pinch state refs
   const dragRef = useRef<{
     active: boolean;
     startX: number;
@@ -120,29 +168,51 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     return m;
   }, [mapData.nodes]);
 
-  // Sort buildings: rect areas largest-first for rendering (so smaller nested zones render on top),
-  // and reverse for hit-testing (smallest / top-most wins click!)
   const sortedRectBuildings = useMemo(() => {
     return mapData.buildings
       .filter((b) => b.shape === 'rect' && b.width && b.depth)
-      .sort((a, b) => (b.width! * b.depth!) - (a.width! * a.depth!));
+      .sort((a, b) => b.width! * b.depth! - a.width! * a.depth!);
   }, [mapData.buildings]);
 
   const pointBuildings = useMemo(() => {
     return mapData.buildings.filter((b) => b.shape !== 'rect' || !b.width || !b.depth);
   }, [mapData.buildings]);
 
-  const edgesByTier = useMemo(() => {
-    const tiers = new Map<string, MapEdge[]>();
+  // Split edges by vertical elevation layer (-1 underground, 0 surface, 1 elevated) and roadClass tier
+  const edgesByElevationAndTier = useMemo(() => {
+    const splitTier = (list: MapEdge[]) => {
+      const tiers = new Map<string, MapEdge[]>();
+      for (const edge of list) {
+        const cls = edge.roadClass || 'local';
+        if (!tiers.has(cls)) tiers.set(cls, []);
+        tiers.get(cls)!.push(edge);
+      }
+      return Array.from(tiers.entries()).sort(
+        ([clsA], [clsB]) => getRoadStyle(clsA).order - getRoadStyle(clsB).order
+      );
+    };
+
+    const underground: MapEdge[] = [];
+    const surface: MapEdge[] = [];
+    const elevated: MapEdge[] = [];
+
     for (const edge of mapData.edges) {
-      const cls = edge.roadClass || 'local';
-      if (!tiers.has(cls)) tiers.set(cls, []);
-      tiers.get(cls)!.push(edge);
+      const elev = edge.elevation ?? 0;
+      if (elev < 0) underground.push(edge);
+      else if (elev > 0) elevated.push(edge);
+      else surface.push(edge);
     }
-    return Array.from(tiers.entries()).sort(
-      ([clsA], [clsB]) => getRoadStyle(clsA).order - getRoadStyle(clsB).order
-    );
+
+    return {
+      underground: splitTier(underground),
+      surface: splitTier(surface),
+      elevated: splitTier(elevated),
+    };
   }, [mapData.edges]);
+
+  const driveTransitionNodes = useMemo(() => {
+    return mapData.nodes.filter((n) => Boolean(n.driveTransition));
+  }, [mapData.nodes]);
 
   const screenToWorld = useCallback(
     (
@@ -173,11 +243,24 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     [rotationRad]
   );
 
+  const hitTestBookmark = useCallback(
+    (worldPt: Point2D): BookmarkPlace | null => {
+      const hitRadius = Math.max(9, 17 / camera.zoom);
+      for (let i = bookmarks.length - 1; i >= 0; i--) {
+        const bm = bookmarks[i];
+        if (Math.hypot(worldPt.x - bm.x, worldPt.z - bm.z) <= hitRadius) {
+          return bm;
+        }
+      }
+      return null;
+    },
+    [bookmarks, camera.zoom]
+  );
+
   const hitTestBuilding = useCallback(
     (worldPt: Point2D): MapBuilding | null => {
       const pointHitRadius = Math.max(8, 16 / camera.zoom);
 
-      // 1. Check point icons first (they sit on top visually)
       for (let i = pointBuildings.length - 1; i >= 0; i--) {
         const b = pointBuildings[i];
         if (layers.buildingTypes[b.type] === false) continue;
@@ -186,7 +269,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         }
       }
 
-      // 2. Check rect buildings smallest-first (reverse of draw order)
       for (let i = sortedRectBuildings.length - 1; i >= 0; i--) {
         const b = sortedRectBuildings[i];
         if (layers.buildingTypes[b.type] === false) continue;
@@ -207,6 +289,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       let bestScore = Infinity;
 
       for (const edge of mapData.edges) {
+        const elev = edge.elevation ?? 0;
+        if (!isUndergroundView && elev < 0) continue;
         const cls = edge.roadClass || 'local';
         if (layers.roadClasses[cls] === false) continue;
         const a = nodeById.get(edge.fromNodeId);
@@ -223,8 +307,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
         const proj = projectPointOnSegment(worldPt, a, b);
         if (proj.distance <= hitRadiusWorld) {
-          // Slightly prefer higher-tier roads when overlapping
-          const tierBias = getRoadStyle(cls).order * 0.4;
+          const tierBias = getRoadStyle(cls).order * 0.4 + (elev < 0 && isUndergroundView ? 2 : 0);
           const score = proj.distance - tierBias;
           if (score < bestScore) {
             bestScore = score;
@@ -235,10 +318,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
       return bestEdge;
     },
-    [camera.zoom, layers.roadClasses, mapData.edges, nodeById]
+    [camera.zoom, isUndergroundView, layers.roadClasses, mapData.edges, nodeById]
   );
 
-  // Canvas draw loop
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
@@ -261,7 +343,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     ctx.scale(dpr, dpr);
 
     // 1. Land background
-    ctx.fillStyle = isDark ? '#0B1220' : '#EEF2F6';
+    ctx.fillStyle = isUndergroundView
+      ? isDark
+        ? '#050914'
+        : '#E2E8F0'
+      : isDark
+      ? '#0B1220'
+      : '#EEF2F6';
     ctx.fillRect(0, 0, width, height);
 
     const cosR = Math.cos(rotationRad);
@@ -325,6 +413,48 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.stroke();
     }
 
+    // 2.5 Water & Green Areas from JSON
+    if (mapData.waterAreas && mapData.waterAreas.length > 0) {
+      ctx.save();
+      if (isUndergroundView) ctx.globalAlpha = 0.28;
+      ctx.fillStyle = isDark ? 'rgba(14, 58, 92, 0.62)' : 'rgba(186, 230, 253, 0.72)';
+      ctx.strokeStyle = isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(14, 165, 233, 0.35)';
+      ctx.lineWidth = 1.5;
+      for (const area of mapData.waterAreas) {
+        if (!area.points || area.points.length < 3) continue;
+        ctx.beginPath();
+        area.points.forEach((pt, idx) => {
+          const sx = toScreenX(pt.x, pt.z);
+          const sy = toScreenY(pt.z, pt.x);
+          if (idx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (mapData.greenAreas && mapData.greenAreas.length > 0) {
+      ctx.save();
+      if (isUndergroundView) ctx.globalAlpha = 0.25;
+      ctx.fillStyle = isDark ? 'rgba(20, 83, 45, 0.35)' : 'rgba(187, 247, 208, 0.48)';
+      for (const area of mapData.greenAreas) {
+        if (!area.points || area.points.length < 3) continue;
+        ctx.beginPath();
+        area.points.forEach((pt, idx) => {
+          const sx = toScreenX(pt.x, pt.z);
+          const sy = toScreenY(pt.z, pt.x);
+          if (idx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // 3. Districts (polygons, dashed borders, and watermarks)
     if (layers.showDistricts && mapData.districts && mapData.districts.length > 0) {
       mapData.districts.forEach((district, idx) => {
@@ -332,6 +462,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         if (poly.length < 3) return;
 
         ctx.save();
+        if (isUndergroundView) ctx.globalAlpha = 0.35;
         ctx.beginPath();
         poly.forEach((pt, i) => {
           const sx = toScreenX(pt.x, pt.z);
@@ -351,7 +482,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // District name watermark
         const center = getPolygonCentroid(poly);
         const cx = toScreenX(center.x, center.z);
         const cy = toScreenY(center.z, center.x);
@@ -366,7 +496,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     }
 
     // 3.5. Region & City Labels from JSON (`labels`)
-    if (layers.showDistricts && mapData.labels && mapData.labels.length > 0) {
+    if (layers.showDistricts && !isMiniRadar && mapData.labels && mapData.labels.length > 0) {
       for (const lbl of mapData.labels) {
         const isLarge = lbl.tier === 'large';
         if (!isLarge && camera.zoom < 0.16) continue;
@@ -375,6 +505,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         if (cx < -160 || cx > width + 160 || cy < -80 || cy > height + 80) continue;
 
         ctx.save();
+        if (isUndergroundView) ctx.globalAlpha = 0.32;
         const fontSize = isLarge
           ? Math.max(15, Math.min(26, 20 * Math.pow(camera.zoom, 0.3)))
           : Math.max(12, Math.min(18, 14 * Math.pow(camera.zoom, 0.25)));
@@ -421,6 +552,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const sd = d * camera.zoom;
 
       ctx.save();
+      if (isUndergroundView && !isSelected) ctx.globalAlpha = 0.25;
       ctx.translate(sx, sy);
       const totalRectRot = rotationRad + ((b.rotation || 0) * Math.PI) / 180;
       if (Math.abs(totalRectRot) > 1e-5) {
@@ -452,49 +584,40 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.restore();
     }
 
-    // 5. Roads (drawn per roadClass tier: casing first, then fill, then expressway center line)
+    // 5. Roads (Vertical Layering: surface 0, elevated 1 with drop shadow, underground -1 revealed dynamically)
     const zoomScale = Math.max(0.55, Math.min(2.1, Math.pow(camera.zoom, 0.45)));
 
-    for (const [roadClass, edges] of edgesByTier) {
-      if (layers.roadClasses[roadClass] === false) continue;
-      const rStyle = getRoadStyle(roadClass);
-      const casingW = rStyle.casingWidth * zoomScale;
-      const fillW = rStyle.baseWidth * zoomScale;
+    const renderRoadBucket = (
+      tieredEdges: [string, MapEdge[]][],
+      opts: { alpha?: number; elevatedShadow?: boolean; tunnelStyle?: boolean } = {}
+    ) => {
+      for (const [roadClass, edges] of tieredEdges) {
+        if (layers.roadClasses[roadClass] === false) continue;
+        const rStyle = getRoadStyle(roadClass);
+        const casingW = rStyle.casingWidth * zoomScale * (opts.elevatedShadow ? 1.08 : 1);
+        const fillW = rStyle.baseWidth * zoomScale;
 
-      // Casing pass
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = isDark ? rStyle.casingDark : rStyle.casingLight;
-      ctx.lineWidth = casingW;
-      ctx.beginPath();
-      for (const e of edges) {
-        const a = nodeById.get(e.fromNodeId);
-        const b = nodeById.get(e.toNodeId);
-        if (!a || !b) continue;
-        ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
-        ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
-      }
-      ctx.stroke();
+        ctx.save();
+        if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
 
-      // Fill pass
-      ctx.strokeStyle = isDark ? rStyle.fillDark : rStyle.fillLight;
-      ctx.lineWidth = fillW;
-      ctx.beginPath();
-      for (const e of edges) {
-        const a = nodeById.get(e.fromNodeId);
-        const b = nodeById.get(e.toNodeId);
-        if (!a || !b) continue;
-        ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
-        ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
-      }
-      ctx.stroke();
+        // Elevated bridge / overpass floating drop shadow
+        if (opts.elevatedShadow) {
+          ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.62)' : 'rgba(15, 23, 42, 0.32)';
+          ctx.shadowBlur = Math.max(4, 7 * zoomScale);
+          ctx.shadowOffsetY = Math.max(2, 3.5 * zoomScale);
+        }
 
-      // Double-line center divider for expressway
-      if (rStyle.doubleLine && fillW >= 3.5) {
-        ctx.strokeStyle = rStyle.centerLineColor || '#DBEAFE';
-        ctx.lineWidth = Math.max(1, fillW * 0.22);
-        ctx.setLineDash([8 * zoomScale, 5 * zoomScale]);
+        // Casing pass
+        ctx.strokeStyle = opts.tunnelStyle
+          ? isDark
+            ? '#22D3EE'
+            : '#0E7490'
+          : isDark
+          ? rStyle.casingDark
+          : rStyle.casingLight;
+        ctx.lineWidth = opts.tunnelStyle ? casingW + 2 : casingW;
         ctx.beginPath();
         for (const e of edges) {
           const a = nodeById.get(e.fromNodeId);
@@ -504,38 +627,129 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
         }
         ctx.stroke();
-        ctx.setLineDash([]);
-      }
 
-      // Highlight searched road or closed road warning dashes
-      for (const e of edges) {
-        const a = nodeById.get(e.fromNodeId);
-        const b = nodeById.get(e.toNodeId);
-        if (!a || !b) continue;
-        if (highlightedRoadName && e.name === highlightedRoadName) {
-          ctx.strokeStyle = '#F59E0B';
-          ctx.lineWidth = fillW + 3;
-          ctx.beginPath();
+        // Clear shadow before fill pass
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        // Fill pass
+        ctx.strokeStyle = opts.tunnelStyle
+          ? roadClass === 'highway'
+            ? '#1E3A8A'
+            : isDark
+            ? '#1E293B'
+            : '#334155'
+          : isDark
+          ? rStyle.fillDark
+          : rStyle.fillLight;
+        ctx.lineWidth = fillW;
+        ctx.beginPath();
+        for (const e of edges) {
+          const a = nodeById.get(e.fromNodeId);
+          const b = nodeById.get(e.toNodeId);
+          if (!a || !b) continue;
           ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
           ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
-          ctx.stroke();
         }
-        if (e.name.startsWith('封閉中')) {
-          ctx.strokeStyle = '#EF4444';
-          ctx.lineWidth = Math.max(1.5, fillW * 0.55);
-          ctx.setLineDash([5, 5]);
+        ctx.stroke();
+
+        // Tunnel dashed lane highlight when revealed
+        if (opts.tunnelStyle && fillW >= 2.2) {
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.72)';
+          ctx.lineWidth = Math.max(1.2, fillW * 0.25);
+          ctx.setLineDash([7 * zoomScale, 5 * zoomScale]);
           ctx.beginPath();
-          ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
-          ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
+          for (const e of edges) {
+            const a = nodeById.get(e.fromNodeId);
+            const b = nodeById.get(e.toNodeId);
+            if (!a || !b) continue;
+            ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+            ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (rStyle.doubleLine && fillW >= 3.5) {
+          ctx.strokeStyle = rStyle.centerLineColor || '#DBEAFE';
+          ctx.lineWidth = Math.max(1, fillW * 0.22);
+          ctx.setLineDash([8 * zoomScale, 5 * zoomScale]);
+          ctx.beginPath();
+          for (const e of edges) {
+            const a = nodeById.get(e.fromNodeId);
+            const b = nodeById.get(e.toNodeId);
+            if (!a || !b) continue;
+            ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+            ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
+          }
           ctx.stroke();
           ctx.setLineDash([]);
         }
-      }
 
-      ctx.restore();
+        // Highlight searched road or closed road warning dashes
+        for (const e of edges) {
+          const a = nodeById.get(e.fromNodeId);
+          const b = nodeById.get(e.toNodeId);
+          if (!a || !b) continue;
+          if (highlightedRoadName && e.name === highlightedRoadName) {
+            ctx.strokeStyle = '#F59E0B';
+            ctx.lineWidth = fillW + 3;
+            ctx.beginPath();
+            ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+            ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
+            ctx.stroke();
+          }
+          if (e.name.startsWith('封閉中')) {
+            ctx.strokeStyle = '#EF4444';
+            ctx.lineWidth = Math.max(1.5, fillW * 0.55);
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+            ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+
+        ctx.restore();
+      }
+    };
+
+    if (isUndergroundView) {
+      // Dim surface & elevated roads, then render bright underground tunnels on top
+      renderRoadBucket(edgesByElevationAndTier.surface, { alpha: 0.22 });
+      renderRoadBucket(edgesByElevationAndTier.elevated, { alpha: 0.16 });
+      renderRoadBucket(edgesByElevationAndTier.underground, { alpha: 1, tunnelStyle: true });
+    } else {
+      // Surface mode: draw underground -1 subtly below surface unless autoHideUnderground is enabled
+      if (!autoHideUnderground) {
+        renderRoadBucket(edgesByElevationAndTier.underground, { alpha: 0.68, tunnelStyle: true });
+      }
+      renderRoadBucket(edgesByElevationAndTier.surface, { alpha: 1 });
+      renderRoadBucket(edgesByElevationAndTier.elevated, { alpha: 1, elevatedShadow: true });
+
+      // Draw crisp Tunnel Portal entrance markers where tunnels enter/exit ground level
+      if (tunnelPortals.length > 0 && camera.zoom >= 0.24) {
+        for (const portal of tunnelPortals) {
+          const px = toScreenX(portal.x, portal.z);
+          const py = toScreenY(portal.z, portal.x);
+          if (px < -40 || px > width + 40 || py < -40 || py > height + 40) continue;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.fillStyle = isDark ? '#0F172A' : '#1E293B';
+          ctx.strokeStyle = '#22D3EE';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 7.5, Math.PI, 0);
+          ctx.lineTo(7.5, 5);
+          ctx.lineTo(-7.5, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
     }
 
-    // 6. Metro Lines & Stations (if present in imported JSON)
+    // 6. Metro Lines & Stations (highlighted strongly when underground X-ray is active)
     if (layers.showMetro && mapData.metroStations && mapData.metroStations.length > 0) {
       const stationMap = new Map(mapData.metroStations.map((s) => [s.id, s]));
       if (mapData.metroEdges && mapData.metroEdges.length > 0) {
@@ -547,7 +761,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           const s2 = stationMap.get(me.toStationId);
           if (!s1 || !s2) continue;
           ctx.strokeStyle = me.color || '#10B981';
-          ctx.lineWidth = 3;
+          ctx.lineWidth = isUndergroundView ? 4 : 3;
           ctx.beginPath();
           ctx.moveTo(toScreenX(s1.x, s1.z), toScreenY(s1.z, s1.x));
           ctx.lineTo(toScreenX(s2.x, s2.z), toScreenY(s2.z, s2.x));
@@ -561,9 +775,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.save();
         ctx.fillStyle = '#FFFFFF';
         ctx.strokeStyle = st.color || '#10B981';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = isUndergroundView ? 3 : 2.5;
         ctx.beginPath();
-        ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+        ctx.arc(sx, sy, isUndergroundView ? 6.5 : 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
@@ -571,10 +785,11 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     }
 
     // 7. Calculated Route Rendering
+    const routeHighwayShieldSpots: Array<{ x: number; y: number; code: string }> = [];
     if (route && route.segments.length > 0) {
       for (let segIdx = 0; segIdx < route.segments.length; segIdx++) {
         const seg = route.segments[segIdx];
-        if (seg.points.length < 2) continue;
+        if (seg.kind === 'waypoint' || seg.points.length < 2) continue;
         const p1 = seg.points[0];
         const p2 = seg.points[seg.points.length - 1];
         const sx1 = toScreenX(p1.x, p1.z);
@@ -584,10 +799,14 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
         const isPastSegment = simFrame ? segIdx < simFrame.activeSegmentIndex || simFrame.finished : false;
         const isActiveSegment = simFrame ? segIdx === simFrame.activeSegmentIndex && !simFrame.finished : false;
+        const isHiddenTunnelSeg = autoHideUnderground && (seg.elevation ?? 0) < 0 && !isUndergroundView;
 
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
+        if (isHiddenTunnelSeg) {
+          ctx.globalAlpha = 0.65;
+        }
 
         if (seg.kind === 'walk') {
           ctx.strokeStyle = isDark ? 'rgba(15, 23, 42, 0.85)' : '#FFFFFF';
@@ -627,7 +846,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.quadraticCurveTo(ctrlX, ctrlY, sx2, sy2);
           ctx.stroke();
 
-          // Teleport arc label
           const labelX = 0.25 * sx1 + 0.5 * ctrlX + 0.25 * sx2;
           const labelY = 0.25 * sy1 + 0.5 * ctrlY + 0.25 * sy2;
           ctx.setLineDash([]);
@@ -696,7 +914,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                 ctx.restore();
               }
             }
-            // Midpoint ferry badge
             const midX = (sx1 + sx2) / 2;
             const midY = (sy1 + sy2) / 2;
             ctx.fillStyle = '#0E7490';
@@ -710,12 +927,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             ctx.fillText('⚓ 對渡', midX, midY);
           }
         } else {
-          // Road, Metro, or Direct Flight ('fly')
           const baseMainColor =
             seg.kind === 'metro'
               ? '#10B981'
               : seg.kind === 'fly'
               ? '#0EA5E9'
+              : (seg.elevation ?? 0) < 0
+              ? '#06B6D4'
               : '#1A73E8';
           const mutedColor = isDark ? '#475569' : '#94A3B8';
           const mainColor = isPastSegment ? mutedColor : baseMainColor;
@@ -723,6 +941,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
           if (seg.kind === 'fly') {
             ctx.setLineDash([12, 7]);
+          } else if (isHiddenTunnelSeg) {
+            ctx.setLineDash([7, 6]);
           }
 
           ctx.strokeStyle = borderColor;
@@ -747,7 +967,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           });
           ctx.stroke();
 
-          // Overlay muted traveled prefix on active segment
           if (isActiveSegment && simFrame) {
             ctx.strokeStyle = mutedColor;
             ctx.lineWidth = seg.kind === 'fly' ? 5.5 : 6;
@@ -761,7 +980,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           }
           ctx.setLineDash([]);
 
-          // Direction chevron arrow along long segments
           if (!isPastSegment) {
             const segScreenLen = Math.hypot(sx2 - sx1, sy2 - sy1);
             if (segScreenLen >= 28) {
@@ -785,16 +1003,22 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
                 ctx.restore();
               }
             }
+            if (seg.highwayRoute && segScreenLen >= 48) {
+              routeHighwayShieldSpots.push({
+                x: (sx1 + sx2) / 2,
+                y: (sy1 + sy2) / 2,
+                code: seg.highwayRoute,
+              });
+            }
           }
         }
         ctx.restore();
       }
     }
 
-    // 8. Label Collision Registry + Road Names
+    // 8. Label Collision Registry + Road Names + Highway Shield Badges
     const placedBoxes: LabelBox[] = [];
 
-    // Helper to try placing a label
     const tryReserveBox = (box: LabelBox, force = false): boolean => {
       if (!force) {
         for (const existing of placedBoxes) {
@@ -805,15 +1029,47 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       return true;
     };
 
-    // Draw road name labels along edges (prioritizing higher road classes & longer segments)
-    const roadLabelCandidates: { edge: MapEdge; screenLen: number; ax: number; ay: number; bx: number; by: number }[] = [];
-    for (const [roadClass, edges] of edgesByTier) {
+    // Draw spaced green highway shields along active route
+    const drawnRouteShields: Array<{ x: number; y: number }> = [];
+    for (const spot of routeHighwayShieldSpots) {
+      if (spot.x < -30 || spot.x > width + 30 || spot.y < -30 || spot.y > height + 30) continue;
+      if (drawnRouteShields.some((p) => Math.hypot(p.x - spot.x, p.y - spot.y) < 180)) continue;
+      const box: LabelBox = { x1: spot.x - 16, y1: spot.y - 10, x2: spot.x + 16, y2: spot.y + 10 };
+      if (tryReserveBox(box)) {
+        drawHighwayShield(ctx, spot.x, spot.y, spot.code);
+        drawnRouteShields.push({ x: spot.x, y: spot.y });
+      }
+    }
+
+    // Road name labels + map-wide highway shields
+    const allDrawableBuckets = isUndergroundView
+      ? [...edgesByElevationAndTier.underground, ...edgesByElevationAndTier.surface]
+      : autoHideUnderground
+      ? [...edgesByElevationAndTier.elevated, ...edgesByElevationAndTier.surface]
+      : [
+          ...edgesByElevationAndTier.elevated,
+          ...edgesByElevationAndTier.surface,
+          ...edgesByElevationAndTier.underground,
+        ];
+
+    const roadLabelCandidates: {
+      edge: MapEdge;
+      screenLen: number;
+      ax: number;
+      ay: number;
+      bx: number;
+      by: number;
+      hwCode?: string;
+    }[] = [];
+
+    for (const [roadClass, edges] of allDrawableBuckets) {
       if (layers.roadClasses[roadClass] === false) continue;
       const rStyle = getRoadStyle(roadClass);
       if (camera.zoom < rStyle.minZoomForLabel && roadClass !== highlightedRoadName) continue;
 
       for (const e of edges) {
         if (!e.name || e.name === '一般道路') continue;
+        if (autoHideUnderground && !isUndergroundView && (e.elevation ?? 0) < 0) continue;
         const a = nodeById.get(e.fromNodeId);
         const b = nodeById.get(e.toNodeId);
         if (!a || !b) continue;
@@ -822,7 +1078,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const bx = toScreenX(b.x, b.z);
         const by = toScreenY(b.z, b.x);
 
-        // Quick viewport cull
         if (
           Math.max(ax, bx) < -60 ||
           Math.min(ax, bx) > width + 60 ||
@@ -833,11 +1088,11 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         }
         const screenLen = Math.hypot(bx - ax, by - ay);
         if (screenLen < 42) continue;
-        roadLabelCandidates.push({ edge: e, screenLen, ax, ay, bx, by });
+        const hwCode = extractHighwayRoute(e.roadClass, e.name, e.highwayRoute);
+        roadLabelCandidates.push({ edge: e, screenLen, ax, ay, bx, by, hwCode });
       }
     }
 
-    // Sort highest road tier & longest segment first
     roadLabelCandidates.sort((u, v) => {
       const ordDiff = getRoadStyle(v.edge.roadClass).order - getRoadStyle(u.edge.roadClass).order;
       if (ordDiff !== 0) return ordDiff;
@@ -851,13 +1106,22 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     ctx.textBaseline = 'middle';
 
     for (const item of roadLabelCandidates) {
-      const { edge, ax, ay, bx, by } = item;
+      const { edge, ax, ay, bx, by, hwCode } = item;
       const mx = (ax + bx) / 2;
       const my = (ay + by) / 2;
 
-      // Prevent repeating identical road name too densely nearby (< 200px)
-      const prevCenters = drawnRoadNameCenters.get(edge.name) ?? [];
+      const dedupeKey = hwCode ? `shield_${hwCode}` : edge.name;
+      const prevCenters = drawnRoadNameCenters.get(dedupeKey) ?? [];
       if (prevCenters.some((pt) => Math.hypot(pt.x - mx, pt.y - my) < 200)) {
+        continue;
+      }
+
+      if (hwCode) {
+        const shieldBox: LabelBox = { x1: mx - 16, y1: my - 10, x2: mx + 16, y2: my + 10 };
+        if (!tryReserveBox(shieldBox)) continue;
+        drawHighwayShield(ctx, mx, my, hwCode);
+        prevCenters.push({ x: mx, y: my });
+        drawnRoadNameCenters.set(dedupeKey, prevCenters);
         continue;
       }
 
@@ -888,6 +1152,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.strokeText(edge.name, 0, 0);
       ctx.fillStyle = edge.name.startsWith('封閉中')
         ? '#DC2626'
+        : (edge.elevation ?? 0) < 0 && isUndergroundView
+        ? '#67E8F9'
         : isDark
         ? '#E2E8F0'
         : '#334155';
@@ -895,11 +1161,11 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.restore();
 
       prevCenters.push({ x: mx, y: my });
-      drawnRoadNameCenters.set(edge.name, prevCenters);
+      drawnRoadNameCenters.set(dedupeKey, prevCenters);
     }
     ctx.restore();
 
-    // 9. Point Buildings & All Building Labels (Priority-sorted with LOD & collision avoidance)
+    // 9. Point Buildings & All Building Labels
     const labelableBuildings = mapData.buildings
       .filter((b) => layers.buildingTypes[b.type] !== false)
       .slice()
@@ -922,7 +1188,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const isRouteEndpoint =
         route &&
         ((route.origin.buildingId && route.origin.buildingId === b.id) ||
-          (route.destination.buildingId && route.destination.buildingId === b.id));
+          (route.destination.buildingId && route.destination.buildingId === b.id) ||
+          (route.waypoints ?? []).some((w) => w.buildingId === b.id));
 
       const isPointShape = b.shape !== 'rect' || !b.width || !b.depth;
       const showPointIcon =
@@ -936,15 +1203,15 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         isSelected ||
         isHovered ||
         isRouteEndpoint ||
-        camera.zoom >= style.minZoomForLabel;
+        camera.zoom >= (isMiniRadar ? Math.max(0.55, style.minZoomForLabel) : style.minZoomForLabel);
 
       if (!showPointIcon && !showLabel) continue;
 
-      // Draw crisp category icon badge
       if (isPointShape || style.priority >= 75 || isSelected || isHovered) {
         if (isSelected || isHovered || camera.zoom >= style.minZoomForLabel * 0.75) {
           const iconR = isSelected ? 11 : isPointShape ? 9 : 7.5;
           ctx.save();
+          if (isUndergroundView && !isSelected && !isRouteEndpoint) ctx.globalAlpha = 0.42;
           ctx.shadowColor = 'rgba(0,0,0,0.22)';
           ctx.shadowBlur = 4;
           ctx.shadowOffsetY = 1;
@@ -959,7 +1226,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
           ctx.fillStyle = '#FFFFFF';
           if (b.type === 'gas_station') {
-            // Crisp vector fuel pump icon
             const r = iconR;
             ctx.fillRect(-r * 0.34 + sx, -r * 0.4 + sy, r * 0.52, r * 0.8);
             ctx.fillStyle = style.color;
@@ -996,16 +1262,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
         if (tryReserveBox(labelBox, isSelected || isHovered)) {
           ctx.save();
+          if (isUndergroundView && !isSelected && !isRouteEndpoint) ctx.globalAlpha = 0.45;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = isDark ? 'rgba(11, 18, 32, 0.94)' : 'rgba(255, 255, 255, 0.95)';
           ctx.strokeText(b.name, sx, sy + offsetY);
-          ctx.fillStyle = isSelected
-            ? '#1A73E8'
-            : isDark
-            ? '#F8FAFC'
-            : '#0F172A';
+          ctx.fillStyle = isSelected ? '#1A73E8' : isDark ? '#F8FAFC' : '#0F172A';
           ctx.fillText(b.name, sx, sy + offsetY);
           ctx.restore();
         }
@@ -1053,6 +1316,84 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       }
     }
 
+    // 9.7 Drive Transition (RHD/LHD) Map Markers & Active Route Transition Badges
+    const activeTransitionKeys = new Set(
+      (route?.driveTransitions ?? []).map((dt) => `${Math.round(dt.x)},${Math.round(dt.z)}`)
+    );
+    if (showDriveTransitionAlert) for (const n of driveTransitionNodes) {
+      const key = `${Math.round(n.x)},${Math.round(n.z)}`;
+      const onActiveRoute = activeTransitionKeys.has(key);
+      if (!onActiveRoute && camera.zoom < 0.4) continue;
+      const sx = toScreenX(n.x, n.z);
+      const sy = toScreenY(n.z, n.x);
+      if (sx < -60 || sx > width + 60 || sy < -60 || sy > height + 60) continue;
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(Math.PI / 4);
+      const size = onActiveRoute ? 9 : 6.5;
+      ctx.fillStyle = '#F59E0B';
+      ctx.strokeStyle = '#1E293B';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-size, -size, size * 2, size * 2);
+      ctx.strokeRect(-size, -size, size * 2, size * 2);
+      ctx.restore();
+
+      if (onActiveRoute || camera.zoom >= 0.65) {
+        const badgeText = onActiveRoute ? '⇆ 靠左/右切換點' : '⇆ RHD/LHD';
+        ctx.save();
+        ctx.font = '700 10.5px "Noto Sans TC", sans-serif';
+        const tw = ctx.measureText(badgeText).width;
+        const bw = tw + 10;
+        ctx.fillStyle = '#FEF3C7';
+        ctx.strokeStyle = '#D97706';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(sx - bw / 2, sy - 28, bw, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#92400E';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, sx, sy - 19);
+        ctx.restore();
+      }
+    }
+
+    // 9.8 Private Bookmarks (Saved LocalStorage Star Pins)
+    for (const bm of bookmarks) {
+      const bx = toScreenX(bm.x, bm.z);
+      const by = toScreenY(bm.z, bm.x);
+      if (bx < -80 || bx > width + 80 || by < -60 || by > height + 60) continue;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.22)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1;
+      ctx.fillStyle = '#F59E0B';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bx, by, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', bx, by + 0.5);
+
+      ctx.font = '600 11.5px "Noto Sans TC", sans-serif';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = isDark ? 'rgba(11, 18, 32, 0.94)' : 'rgba(255, 255, 255, 0.95)';
+      ctx.strokeText(bm.label, bx, by + 16);
+      ctx.fillStyle = isDark ? '#FDE68A' : '#B45309';
+      ctx.fillText(bm.label, bx, by + 16);
+      ctx.restore();
+    }
+
     // 10. Custom Coordinate Pin
     if (customPin) {
       const px = toScreenX(customPin.x, customPin.z);
@@ -1082,7 +1423,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.restore();
     }
 
-    // 11. Route Origin & Destination Markers (Always on top)
+    // 11. Route Origin, Waypoints & Destination Markers
     if (route) {
       const ox = toScreenX(route.origin.x, route.origin.z);
       const oy = toScreenY(route.origin.z, route.origin.x);
@@ -1098,8 +1439,37 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.arc(ox, oy, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+
+      // Waypoint numbered pins (1, 2, 3)
+      if (route.waypoints && route.waypoints.length > 0) {
+        route.waypoints.forEach((wp, idx) => {
+          const wx = toScreenX(wp.x, wp.z);
+          const wy = toScreenY(wp.z, wp.x);
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,0.25)';
+          ctx.shadowBlur = 4;
+          ctx.shadowOffsetY = 1;
+          ctx.fillStyle = '#4F46E5';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(wx, wy, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.stroke();
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(idx + 1), wx, wy + 0.5);
+          ctx.restore();
+        });
+      }
 
       // Destination Teardrop Pin (Crimson)
+      ctx.save();
       ctx.translate(dx, dy);
       ctx.shadowColor = 'rgba(0,0,0,0.28)';
       ctx.shadowBlur = 6;
@@ -1123,7 +1493,36 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.restore();
     }
 
-    // 12. Simulated Navigation Puck (Google Maps style directional chevron + heading beam)
+    // 11.5 Manual Tracked Current Position Marker (when not simulating)
+    if (trackedPosition && !simFrame) {
+      const tx = toScreenX(trackedPosition.x, trackedPosition.z);
+      const ty = toScreenY(trackedPosition.z, trackedPosition.x);
+      ctx.save();
+      ctx.fillStyle = isUndergroundView ? 'rgba(6, 182, 212, 0.25)' : 'rgba(37, 99, 235, 0.22)';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = isUndergroundView ? '#06B6D4' : '#2563EB';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '600 11.5px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = isDark ? '#0F172A' : '#FFFFFF';
+      const label = isUndergroundView ? '目前位置 (地下道)' : '目前位置';
+      ctx.strokeText(label, tx, ty - 16);
+      ctx.fillStyle = isUndergroundView ? '#22D3EE' : isDark ? '#93C5FD' : '#1D4ED8';
+      ctx.fillText(label, tx, ty - 16);
+      ctx.restore();
+    }
+
+    // 12. Simulated Navigation Puck
     if (simFrame) {
       const px = toScreenX(simFrame.position.x, simFrame.position.z);
       const py = toScreenY(simFrame.position.z, simFrame.position.x);
@@ -1132,7 +1531,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.save();
       ctx.translate(px, py);
 
-      // Directional heading cone when in follow_heading mode (or subtle indicator)
       if (headingMode === 'follow_heading') {
         ctx.save();
         ctx.rotate(screenHeading);
@@ -1151,15 +1549,15 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.restore();
       }
 
-      // Soft pulsing accuracy halo
       ctx.fillStyle = simFrame.isTeleporting
         ? 'rgba(147, 51, 234, 0.24)'
+        : simFrame.currentElevation < 0
+        ? 'rgba(6, 182, 212, 0.28)'
         : 'rgba(26, 115, 232, 0.22)';
       ctx.beginPath();
       ctx.arc(0, 0, 22, 0, Math.PI * 2);
       ctx.fill();
 
-      // White puck base with subtle shadow
       ctx.shadowColor = 'rgba(0, 0, 0, 0.30)';
       ctx.shadowBlur = 8;
       ctx.shadowOffsetY = 2;
@@ -1169,12 +1567,19 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.fill();
       ctx.shadowBlur = 0;
       ctx.lineWidth = 2;
-      ctx.strokeStyle = simFrame.isTeleporting ? '#9333EA' : '#1A73E8';
+      ctx.strokeStyle = simFrame.isTeleporting
+        ? '#9333EA'
+        : simFrame.currentElevation < 0
+        ? '#0891B2'
+        : '#1A73E8';
       ctx.stroke();
 
-      // Rotated directional navigation arrow
       ctx.rotate(screenHeading);
-      ctx.fillStyle = simFrame.isTeleporting ? '#9333EA' : '#1A73E8';
+      ctx.fillStyle = simFrame.isTeleporting
+        ? '#9333EA'
+        : simFrame.currentElevation < 0
+        ? '#0891B2'
+        : '#1A73E8';
       ctx.beginPath();
       ctx.moveTo(8.5, 0);
       ctx.lineTo(-6, -6);
@@ -1188,26 +1593,36 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
     ctx.restore();
   }, [
+    autoHideUnderground,
+    bookmarks,
     camera,
     customPin,
-    edgesByTier,
+    driveTransitionNodes,
+    edgesByElevationAndTier,
     headingMode,
     highlightedRoadName,
     hoveredBuildingId,
     isDark,
+    isMiniRadar,
+    isUndergroundView,
     layers,
     mapData.buildings,
     mapData.districts,
+    mapData.greenAreas,
     mapData.labels,
     mapData.metroEdges,
     mapData.metroStations,
     mapData.nodes,
+    mapData.waterAreas,
     nodeById,
     rotationRad,
     route,
     selectedBuildingId,
+    showDriveTransitionAlert,
     simFrame,
     sortedRectBuildings,
+    trackedPosition,
+    tunnelPortals,
   ]);
 
   useEffect(() => {
@@ -1225,7 +1640,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     return () => ro.disconnect();
   }, [draw]);
 
-  // Mouse handlers
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
     dragRef.current = {
@@ -1266,7 +1680,21 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       return;
     }
 
-    if (!pickMode) {
+    if (!pickMode && !isMiniRadar) {
+      const hitBm = hitTestBookmark(worldPt);
+      if (hitBm) {
+        setHoveredBuildingId(null);
+        setHoverTooltip({
+          title: `★ ${hitBm.label}`,
+          subtitle: `私人書籤 · (${Math.round(hitBm.x)}, ${Math.round(hitBm.z)})`,
+          sx,
+          sy,
+          containerW: rect.width,
+          containerH: rect.height,
+        });
+        return;
+      }
+
       const hitB = hitTestBuilding(worldPt);
       if (hitB) {
         setHoveredBuildingId(hitB.id);
@@ -1282,9 +1710,11 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         setHoveredBuildingId(null);
         const hitR = hitTestRoad(worldPt);
         if (hitR) {
+          const elevTag =
+            (hitR.elevation ?? 0) < 0 ? ' · 地下道' : (hitR.elevation ?? 0) > 0 ? ' · 高架' : '';
           setHoverTooltip({
             title: hitR.name || '未命名道路',
-            subtitle: getRoadStyle(hitR.roadClass).label,
+            subtitle: `${getRoadStyle(hitR.roadClass).label}${elevTag}`,
             sx,
             sy,
             containerW: rect.width,
@@ -1313,6 +1743,12 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
       if (pickMode) {
         onMapClickEmpty({ x: Math.round(worldPt.x), z: Math.round(worldPt.z) });
+        return;
+      }
+
+      const hitBm = hitTestBookmark(worldPt);
+      if (hitBm && onSelectBookmark) {
+        onSelectBookmark(hitBm);
         return;
       }
 
@@ -1347,7 +1783,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     onCameraChange({ x: newCamX, z: newCamZ, zoom: newZoom });
   };
 
-  // Touch handlers for mobile pan + pinch-to-zoom
   const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (e.touches.length === 1) {
       const t = e.touches[0];
@@ -1422,7 +1857,6 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (pinchRef.current.active && e.touches.length < 2) {
       pinchRef.current.active = false;
-      // Seamlessly hand over to single-finger pan if 1 finger remains on screen
       if (e.touches.length === 1) {
         const t = e.touches[0];
         dragRef.current = {
@@ -1449,6 +1883,11 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           onMapClickEmpty({ x: Math.round(worldPt.x), z: Math.round(worldPt.z) });
           return;
         }
+        const hitBm = hitTestBookmark(worldPt);
+        if (hitBm && onSelectBookmark) {
+          onSelectBookmark(hitBm);
+          return;
+        }
         const hit = hitTestBuilding(worldPt);
         if (hit) onSelectBuilding(hit);
         else onMapClickEmpty({ x: Math.round(worldPt.x), z: Math.round(worldPt.z) });
@@ -1461,6 +1900,15 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     : hoveredBuildingId
     ? 'cursor-pointer'
     : 'cursor-grab active:cursor-grabbing';
+
+  const pickLabel =
+    pickMode === 'origin'
+      ? '請點擊地圖選擇「起點」位置'
+      : pickMode === 'destination'
+      ? '請點擊地圖選擇「終點」位置'
+      : pickMode && typeof pickMode === 'object'
+      ? `請點擊地圖選擇「第 ${pickMode.waypoint + 1} 停靠站」位置`
+      : null;
 
   return (
     <div ref={containerRef} className="relative w-full h-full overflow-hidden touch-none">
@@ -1483,7 +1931,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       />
 
       {/* Desktop Hover Tooltip */}
-      {hoverTooltip && (
+      {hoverTooltip && !isMiniRadar && (
         <div
           className="hidden lg:block pointer-events-none fixed z-30 px-2.5 py-1.5 rounded-lg bg-slate-900/92 dark:bg-slate-800/95 text-white shadow-lg border border-white/10 max-w-[240px]"
           style={{
@@ -1498,9 +1946,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         </div>
       )}
 
-      {pickMode && (
+      {pickLabel && (
         <div className="pointer-events-none absolute top-16 md:top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg bg-slate-900/90 text-white text-xs sm:text-sm font-medium shadow-lg border border-white/15 whitespace-nowrap">
-          {pickMode === 'origin' ? '請點擊地圖選擇「起點」位置' : '請點擊地圖選擇「終點」位置'}
+          {pickLabel}
         </div>
       )}
     </div>
