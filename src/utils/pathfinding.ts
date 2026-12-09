@@ -938,68 +938,49 @@ function attemptRoute(
 
   if (preference === 'transit') {
     const hubs: MapBuilding[] = mapData.buildings.filter((b) => b.type === 'teleport_hub');
-    if (hubs.length < 2) {
-      notice =
-        hubs.length === 1
-          ? `地圖目前僅有 1 座傳送廳（${hubs[0].name}），已自動為您規劃最順暢的道路路線。`
-          : '目前地圖尚未設定多個傳送廳，已自動為您規劃最順暢的道路路線。';
+    if (hubs.length === 0) {
+      notice = '目前地圖尚未設定傳送廳，已自動為您規劃最順暢的道路路線。';
     } else {
-      const originHubs = [...hubs]
-        .sort((a, b) => distance2D(originPt, a) - distance2D(originPt, b))
-        .slice(0, 2);
       const destHubs = [...hubs]
         .sort((a, b) => distance2D(destPt, a) - distance2D(destPt, b))
-        .slice(0, 2);
+        .slice(0, 3);
 
       const TELEPORT_COST_PENALTY = 12;
 
-      for (const hStart of originHubs) {
-        for (const hEnd of destHubs) {
-          if (hStart.id === hEnd.id) continue;
-          const leg1 = buildOverlayGraphAndRun(
-            originPt,
-            { x: hStart.x, z: hStart.z },
-            graph,
-            mapData,
-            'fastest',
-            vehicles,
-            avoidClosedRoads
-          );
-          const leg2 = buildOverlayGraphAndRun(
-            { x: hEnd.x, z: hEnd.z },
-            destPt,
-            graph,
-            mapData,
-            'fastest',
-            vehicles,
-            avoidClosedRoads
-          );
-          if (!leg1 || !leg2) continue;
+      for (const hEnd of destHubs) {
+        const leg2 = buildOverlayGraphAndRun(
+          { x: hEnd.x, z: hEnd.z },
+          destPt,
+          graph,
+          mapData,
+          'fastest',
+          vehicles,
+          avoidClosedRoads
+        );
+        if (!leg2) continue;
 
-          const totalHubCost = leg1.totalCost + TELEPORT_COST_PENALTY + leg2.totalCost;
-          if (totalHubCost < bestCost) {
-            bestCost = totalHubCost;
-            usedTeleport = true;
-            chosenSegments = [
-              ...leg1.segments,
-              {
-                kind: 'teleport',
-                points: [
-                  { x: hStart.x, z: hStart.z },
-                  { x: hEnd.x, z: hEnd.z },
-                ],
-                roadName: `從「${hStart.name}」傳送至「${hEnd.name}」`,
-                elevation: 0,
-                distance: 0,
-              },
-              ...leg2.segments,
-            ];
-          }
+        const totalHubCost = TELEPORT_COST_PENALTY + leg2.totalCost;
+        if (totalHubCost < bestCost) {
+          bestCost = totalHubCost;
+          usedTeleport = true;
+          chosenSegments = [
+            {
+              kind: 'teleport',
+              points: [
+                { x: originPt.x, z: originPt.z },
+                { x: hEnd.x, z: hEnd.z },
+              ],
+              roadName: `直接傳送至「${hEnd.name}」`,
+              elevation: 0,
+              distance: 0,
+            },
+            ...leg2.segments,
+          ];
         }
       }
 
       if (!usedTeleport && chosenSegments) {
-        notice = '起終點距離較近，直接沿道路前往比繞道傳送廳更省時。';
+        notice = '起終點距離較近，直接沿道路前往比傳送更省時。';
       }
     }
   }

@@ -14,6 +14,7 @@ import {
   Crosshair,
   Fuel,
   MapPin,
+  MessageSquarePlus,
   Navigation,
   PanelLeftClose,
   PanelLeftOpen,
@@ -44,8 +45,11 @@ import {
   RouteResult,
   VehicleId,
 } from '../types/map';
+import { AuthUser } from '../utils/auth';
+import { getPlaceKey } from '../utils/community';
 import { findRegionLabelForPoint, parseCoordinateInput } from '../utils/geometry';
 import { findServicesNearRoute, formatRouteAsRoadbook } from '../utils/pathfinding';
+import { PlaceCommunitySection } from './PlaceCommunitySection';
 
 export type MobileSheetState = 'collapsed' | 'half' | 'expanded';
 
@@ -96,6 +100,10 @@ interface SearchSidebarProps {
   cameraCenter?: Point2D;
   enableWaypoints?: boolean;
   showDriveTransitionAlert?: boolean;
+  currentUser: AuthUser | null;
+  communityRefreshNonce?: number;
+  onRequireLogin: () => void;
+  onOpenFeedbackForPlace: (placeLabel: string) => void;
 }
 
 type QuickCategoryId = 'gas_station' | 'system_shop' | 'exchange' | 'bookmarks';
@@ -198,6 +206,10 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   cameraCenter,
   enableWaypoints = true,
   showDriveTransitionAlert = true,
+  currentUser,
+  communityRefreshNonce = 0,
+  onRequireLogin,
+  onOpenFeedbackForPlace,
 }) => {
   const isFlyMode = vehicles.includes('shiwa_fly');
 
@@ -1140,12 +1152,23 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
               </div>
             )}
 
-            <div className="md:mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              {selectedBuilding?.notes
-                ? selectedBuilding.notes
-                : selectedBookmark?.note
-                ? selectedBookmark.note
-                : '此地點暫無額外備註說明。'}
+            <div className="md:mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed flex items-start justify-between gap-2">
+              <span>
+                {selectedBuilding?.notes
+                  ? selectedBuilding.notes
+                  : selectedBookmark?.note
+                  ? selectedBookmark.note
+                  : '此地點暫無額外備註說明。'}
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenFeedbackForPlace(`${title} (${x}, ${z})`)}
+                className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 cursor-pointer"
+                title="回報此地點勘誤或補充資訊"
+              >
+                <MessageSquarePlus className="w-3 h-3" />
+                <span>勘誤</span>
+              </button>
             </div>
           </>
         )}
@@ -1183,6 +1206,16 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
             </button>
           )}
         </div>
+
+        {!isCollapsedMobile && (
+          <PlaceCommunitySection
+            placeKey={getPlaceKey(selectedBuilding, selectedCoord, selectedBookmark)}
+            placeName={title}
+            currentUser={currentUser}
+            refreshNonce={communityRefreshNonce}
+            onRequireLogin={onRequireLogin}
+          />
+        )}
       </div>
     );
   };
@@ -2195,11 +2228,11 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
         <div className="md:hidden">
           {mode === 'search' && (
             <>
-              <div className="fixed top-3 left-3 right-[108px] z-20">
+              <div className="fixed top-3 left-3 right-[148px] z-20">
                 {renderSearchBar(true)}
                 {renderAutocompleteDropdown('mt-2 fixed left-3 right-3 z-30')}
               </div>
-              <div className="fixed top-[62px] left-3 right-[62px] z-20">
+              <div className="fixed top-[60px] left-3 right-3 z-20">
                 {renderQuickCategoryChips(true)}
                 {renderQuickCategoryDropdown('mt-2 fixed left-3 right-3 z-30')}
               </div>

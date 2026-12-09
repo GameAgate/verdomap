@@ -305,5 +305,6 @@ export function createDefaultLayerVisibility(): LayerVisibility {
     showDistricts: true,
     showGrid: true,
     showMetro: true,
+    showRaceRoutes: true,
   };
 }

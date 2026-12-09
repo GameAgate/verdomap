@@ -40,7 +40,7 @@ interface MapCanvasProps {
   autoHideUnderground?: boolean;
   showDriveTransitionAlert?: boolean;
   bookmarks?: BookmarkPlace[];
-  isMiniRadar?: boolean;
+  hideLabelsOnZoomOut?: boolean;
   pickMode: PickTarget | null;
   onSelectBuilding: (building: MapBuilding) => void;
   onSelectBookmark?: (bookmark: BookmarkPlace) => void;
@@ -124,7 +124,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   autoHideUnderground = false,
   showDriveTransitionAlert = true,
   bookmarks = [],
-  isMiniRadar = false,
+  hideLabelsOnZoomOut = true,
   pickMode,
   onSelectBuilding,
   onSelectBookmark,
@@ -495,11 +495,16 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       });
     }
 
+    const isMacroTrunkZoom = camera.zoom <= 0.135;
+    const isDeclutteredZoom = hideLabelsOnZoomOut && camera.zoom < 0.65;
+    const isTrunkRoadClass = (cls: string) => cls === 'highway' || cls === 'county';
+
     // 3.5. Region & City Labels from JSON (`labels`)
-    if (layers.showDistricts && !isMiniRadar && mapData.labels && mapData.labels.length > 0) {
+    if (layers.showDistricts && mapData.labels && mapData.labels.length > 0) {
       for (const lbl of mapData.labels) {
         const isLarge = lbl.tier === 'large';
-        if (!isLarge && camera.zoom < 0.16) continue;
+        if (isMacroTrunkZoom && !isLarge) continue;
+        if (!isLarge && camera.zoom < (isDeclutteredZoom ? 0.24 : 0.16)) continue;
         const cx = toScreenX(lbl.x, lbl.z);
         const cy = toScreenY(lbl.z, lbl.x);
         if (cx < -160 || cx > width + 160 || cy < -80 || cy > height + 80) continue;
@@ -517,8 +522,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.strokeText(lbl.name, cx, cy);
         ctx.fillStyle = isLarge
           ? isDark
-            ? 'rgba(226, 232, 240, 0.48)'
-            : 'rgba(30, 41, 59, 0.45)'
+            ? 'rgba(226, 232, 240, 0.56)'
+            : 'rgba(30, 41, 59, 0.52)'
           : isDark
           ? 'rgba(203, 213, 225, 0.56)'
           : 'rgba(51, 65, 85, 0.56)';
@@ -527,61 +532,90 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       }
     }
 
-    // 4. Rectangular Building Zones
-    for (const b of sortedRectBuildings) {
-      if (layers.buildingTypes[b.type] === false) continue;
-      const w = b.width ?? 10;
-      const d = b.depth ?? 10;
-      const maxDim = Math.max(w, d);
-      if (
-        b.x + maxDim < worldMinX ||
-        b.x - maxDim > worldMaxX ||
-        b.z + maxDim < worldMinZ ||
-        b.z - maxDim > worldMaxZ
-      ) {
-        continue;
+    const drawRectBuildingsPass = (blurredMacro: boolean) => {
+      for (const b of sortedRectBuildings) {
+        if (layers.buildingTypes[b.type] === false) continue;
+        const w = b.width ?? 10;
+        const d = b.depth ?? 10;
+        const maxDim = Math.max(w, d);
+        if (
+          b.x + maxDim < worldMinX ||
+          b.x - maxDim > worldMaxX ||
+          b.z + maxDim < worldMinZ ||
+          b.z - maxDim > worldMaxZ
+        ) {
+          continue;
+        }
+
+        const style = getBuildingStyle(b.type);
+        const isSelected = b.id === selectedBuildingId;
+        const isHovered = b.id === hoveredBuildingId;
+
+        const sx = toScreenX(b.x, b.z);
+        const sy = toScreenY(b.z, b.x);
+        const sw = Math.max(blurredMacro ? 3 : 0, w * camera.zoom);
+        const sd = Math.max(blurredMacro ? 3 : 0, d * camera.zoom);
+
+        ctx.save();
+        if (!blurredMacro && isUndergroundView && !isSelected) ctx.globalAlpha = 0.25;
+        ctx.translate(sx, sy);
+        const totalRectRot = rotationRad + ((b.rotation || 0) * Math.PI) / 180;
+        if (Math.abs(totalRectRot) > 1e-5) {
+          ctx.rotate(totalRectRot);
+        }
+
+        ctx.fillStyle = isDark ? style.fillDark : style.fillLight;
+        ctx.strokeStyle =
+          !blurredMacro && isSelected
+            ? '#1A73E8'
+            : !blurredMacro && isHovered
+            ? style.color
+            : isDark
+            ? style.borderDark
+            : style.borderLight;
+        ctx.lineWidth = !blurredMacro && isSelected ? 2.5 : !blurredMacro && isHovered ? 2 : 1;
+
+        const radius = Math.min(4, sw * 0.12, sd * 0.12);
+        ctx.beginPath();
+        ctx.roundRect(-sw / 2, -sd / 2, sw, sd, radius);
+        ctx.fill();
+        if (!blurredMacro) {
+          ctx.stroke();
+        }
+
+        if (!blurredMacro && isSelected) {
+          ctx.strokeStyle = 'rgba(26, 115, 232, 0.32)';
+          ctx.lineWidth = 6;
+          ctx.stroke();
+        }
+
+        ctx.restore();
       }
+    };
 
-      const style = getBuildingStyle(b.type);
-      const isSelected = b.id === selectedBuildingId;
-      const isHovered = b.id === hoveredBuildingId;
-
-      const sx = toScreenX(b.x, b.z);
-      const sy = toScreenY(b.z, b.x);
-      const sw = w * camera.zoom;
-      const sd = d * camera.zoom;
-
+    // 4. Rectangular Building Zones (blurred into soft background layer at max zoom-out)
+    if (isMacroTrunkZoom) {
       ctx.save();
-      if (isUndergroundView && !isSelected) ctx.globalAlpha = 0.25;
-      ctx.translate(sx, sy);
-      const totalRectRot = rotationRad + ((b.rotation || 0) * Math.PI) / 180;
-      if (Math.abs(totalRectRot) > 1e-5) {
-        ctx.rotate(totalRectRot);
+      if (typeof ctx.filter === 'string') {
+        ctx.filter = 'blur(3.5px)';
+        ctx.globalAlpha = isDark ? 0.34 : 0.42;
+      } else {
+        ctx.globalAlpha = isDark ? 0.18 : 0.22;
       }
-
-      ctx.fillStyle = isDark ? style.fillDark : style.fillLight;
-      ctx.strokeStyle = isSelected
-        ? '#1A73E8'
-        : isHovered
-        ? style.color
-        : isDark
-        ? style.borderDark
-        : style.borderLight;
-      ctx.lineWidth = isSelected ? 2.5 : isHovered ? 2 : 1;
-
-      const radius = Math.min(4, sw * 0.12, sd * 0.12);
-      ctx.beginPath();
-      ctx.roundRect(-sw / 2, -sd / 2, sw, sd, radius);
-      ctx.fill();
-      ctx.stroke();
-
-      if (isSelected) {
-        ctx.strokeStyle = 'rgba(26, 115, 232, 0.32)';
-        ctx.lineWidth = 6;
-        ctx.stroke();
+      drawRectBuildingsPass(true);
+      for (const b of pointBuildings) {
+        if (layers.buildingTypes[b.type] === false) continue;
+        const sx = toScreenX(b.x, b.z);
+        const sy = toScreenY(b.z, b.x);
+        if (sx < -20 || sx > width + 20 || sy < -20 || sy > height + 20) continue;
+        ctx.fillStyle = getBuildingStyle(b.type).color;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
       }
-
       ctx.restore();
+    } else {
+      drawRectBuildingsPass(false);
     }
 
     // 5. Roads (Vertical Layering: surface 0, elevated 1 with drop shadow, underground -1 revealed dynamically)
@@ -589,10 +623,17 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
     const renderRoadBucket = (
       tieredEdges: [string, MapEdge[]][],
-      opts: { alpha?: number; elevatedShadow?: boolean; tunnelStyle?: boolean } = {}
+      opts: {
+        alpha?: number;
+        elevatedShadow?: boolean;
+        tunnelStyle?: boolean;
+        classFilter?: (roadClass: string) => boolean;
+        blurredPass?: boolean;
+      } = {}
     ) => {
       for (const [roadClass, edges] of tieredEdges) {
         if (layers.roadClasses[roadClass] === false) continue;
+        if (opts.classFilter && !opts.classFilter(roadClass)) continue;
         const rStyle = getRoadStyle(roadClass);
         const casingW = rStyle.casingWidth * zoomScale * (opts.elevatedShadow ? 1.08 : 1);
         const fillW = rStyle.baseWidth * zoomScale;
@@ -603,7 +644,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.lineJoin = 'round';
 
         // Elevated bridge / overpass floating drop shadow
-        if (opts.elevatedShadow) {
+        if (opts.elevatedShadow && !opts.blurredPass) {
           ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.62)' : 'rgba(15, 23, 42, 0.32)';
           ctx.shadowBlur = Math.max(4, 7 * zoomScale);
           ctx.shadowOffsetY = Math.max(2, 3.5 * zoomScale);
@@ -654,7 +695,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.stroke();
 
         // Tunnel dashed lane highlight when revealed
-        if (opts.tunnelStyle && fillW >= 2.2) {
+        if (!opts.blurredPass && opts.tunnelStyle && fillW >= 2.2) {
           ctx.strokeStyle = 'rgba(103, 232, 249, 0.72)';
           ctx.lineWidth = Math.max(1.2, fillW * 0.25);
           ctx.setLineDash([7 * zoomScale, 5 * zoomScale]);
@@ -668,7 +709,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           }
           ctx.stroke();
           ctx.setLineDash([]);
-        } else if (rStyle.doubleLine && fillW >= 3.5) {
+        } else if (!opts.blurredPass && rStyle.doubleLine && fillW >= 3.5) {
           ctx.strokeStyle = rStyle.centerLineColor || '#DBEAFE';
           ctx.lineWidth = Math.max(1, fillW * 0.22);
           ctx.setLineDash([8 * zoomScale, 5 * zoomScale]);
@@ -685,27 +726,29 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         }
 
         // Highlight searched road or closed road warning dashes
-        for (const e of edges) {
-          const a = nodeById.get(e.fromNodeId);
-          const b = nodeById.get(e.toNodeId);
-          if (!a || !b) continue;
-          if (highlightedRoadName && e.name === highlightedRoadName) {
-            ctx.strokeStyle = '#F59E0B';
-            ctx.lineWidth = fillW + 3;
-            ctx.beginPath();
-            ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
-            ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
-            ctx.stroke();
-          }
-          if (e.name.startsWith('封閉中')) {
-            ctx.strokeStyle = '#EF4444';
-            ctx.lineWidth = Math.max(1.5, fillW * 0.55);
-            ctx.setLineDash([5, 5]);
-            ctx.beginPath();
-            ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
-            ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
-            ctx.stroke();
-            ctx.setLineDash([]);
+        if (!opts.blurredPass) {
+          for (const e of edges) {
+            const a = nodeById.get(e.fromNodeId);
+            const b = nodeById.get(e.toNodeId);
+            if (!a || !b) continue;
+            if (highlightedRoadName && e.name === highlightedRoadName) {
+              ctx.strokeStyle = '#F59E0B';
+              ctx.lineWidth = fillW + 3;
+              ctx.beginPath();
+              ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+              ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
+              ctx.stroke();
+            }
+            if (e.name.startsWith('封閉中')) {
+              ctx.strokeStyle = '#EF4444';
+              ctx.lineWidth = Math.max(1.5, fillW * 0.55);
+              ctx.setLineDash([5, 5]);
+              ctx.beginPath();
+              ctx.moveTo(toScreenX(a.x, a.z), toScreenY(a.z, a.x));
+              ctx.lineTo(toScreenX(b.x, b.z), toScreenY(b.z, b.x));
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
           }
         }
 
@@ -713,7 +756,35 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       }
     };
 
-    if (isUndergroundView) {
+    if (isMacroTrunkZoom) {
+      // Max zoom-out: blur minor streets & general roads, render ONLY county & highway crisply
+      ctx.save();
+      if (typeof ctx.filter === 'string') {
+        ctx.filter = 'blur(3px)';
+        ctx.globalAlpha = isDark ? 0.28 : 0.34;
+      } else {
+        ctx.globalAlpha = isDark ? 0.16 : 0.20;
+      }
+      renderRoadBucket(edgesByElevationAndTier.surface, {
+        classFilter: (cls) => !isTrunkRoadClass(cls),
+        blurredPass: true,
+      });
+      renderRoadBucket(edgesByElevationAndTier.elevated, {
+        classFilter: (cls) => !isTrunkRoadClass(cls),
+        blurredPass: true,
+      });
+      ctx.restore();
+
+      renderRoadBucket(edgesByElevationAndTier.surface, {
+        alpha: 1,
+        classFilter: isTrunkRoadClass,
+      });
+      renderRoadBucket(edgesByElevationAndTier.elevated, {
+        alpha: 1,
+        elevatedShadow: true,
+        classFilter: isTrunkRoadClass,
+      });
+    } else if (isUndergroundView) {
       // Dim surface & elevated roads, then render bright underground tunnels on top
       renderRoadBucket(edgesByElevationAndTier.surface, { alpha: 0.22 });
       renderRoadBucket(edgesByElevationAndTier.elevated, { alpha: 0.16 });
@@ -750,7 +821,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     }
 
     // 6. Metro Lines & Stations (highlighted strongly when underground X-ray is active)
-    if (layers.showMetro && mapData.metroStations && mapData.metroStations.length > 0) {
+    if (layers.showMetro && !isMacroTrunkZoom && mapData.metroStations && mapData.metroStations.length > 0) {
       const stationMap = new Map(mapData.metroStations.map((s) => [s.id, s]));
       if (mapData.metroEdges && mapData.metroEdges.length > 0) {
         ctx.save();
@@ -780,6 +851,54 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.arc(sx, sy, isUndergroundView ? 6.5 : 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 6.5 Event / Race Routes (v21 raceRoutes)
+    if (layers.showRaceRoutes !== false && !isMacroTrunkZoom && mapData.raceRoutes && mapData.raceRoutes.length > 0) {
+      for (const race of mapData.raceRoutes) {
+        if (!race.points || race.points.length < 2) continue;
+        const raceColor = race.color || '#7C3AED';
+        ctx.save();
+        if (isUndergroundView) ctx.globalAlpha = 0.25;
+        ctx.strokeStyle = isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 6 * zoomScale;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.setLineDash([10, 6]);
+        ctx.beginPath();
+        race.points.forEach((pt, idx) => {
+          const sx = toScreenX(pt.x, pt.z);
+          const sy = toScreenY(pt.z, pt.x);
+          if (idx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        if (race.isLoop) ctx.closePath();
+        ctx.stroke();
+
+        ctx.strokeStyle = raceColor;
+        ctx.lineWidth = 3.2 * zoomScale;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (camera.zoom >= 0.28) {
+          const midPt = race.points[Math.floor(race.points.length / 2)];
+          const lx = toScreenX(midPt.x, midPt.z);
+          const ly = toScreenY(midPt.z, midPt.x);
+          if (lx >= -100 && lx <= width + 100 && ly >= -40 && ly <= height + 40) {
+            ctx.font = '600 11px "Noto Sans TC", sans-serif';
+            const tw = ctx.measureText(race.name).width;
+            ctx.fillStyle = raceColor;
+            ctx.beginPath();
+            ctx.roundRect(lx - tw / 2 - 7, ly - 10, tw + 14, 20, 6);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(race.name, lx, ly);
+          }
+        }
         ctx.restore();
       }
     }
@@ -1064,8 +1183,15 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
     for (const [roadClass, edges] of allDrawableBuckets) {
       if (layers.roadClasses[roadClass] === false) continue;
+      if (isMacroTrunkZoom && !isTrunkRoadClass(roadClass)) continue;
+      if (isDeclutteredZoom && (roadClass === 'local' || roadClass === 'avenue') && roadClass !== highlightedRoadName) {
+        continue;
+      }
       const rStyle = getRoadStyle(roadClass);
-      if (camera.zoom < rStyle.minZoomForLabel && roadClass !== highlightedRoadName) continue;
+      const effectiveMinZoom = isDeclutteredZoom
+        ? Math.max(rStyle.minZoomForLabel, roadClass === 'county' ? 0.34 : rStyle.minZoomForLabel)
+        : rStyle.minZoomForLabel;
+      if (!isMacroTrunkZoom && camera.zoom < effectiveMinZoom && roadClass !== highlightedRoadName) continue;
 
       for (const e of edges) {
         if (!e.name || e.name === '一般道路') continue;
@@ -1089,6 +1215,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const screenLen = Math.hypot(bx - ax, by - ay);
         if (screenLen < 42) continue;
         const hwCode = extractHighwayRoute(e.roadClass, e.name, e.highwayRoute);
+        if (isMacroTrunkZoom && !hwCode && roadClass !== 'county') continue;
         roadLabelCandidates.push({ edge: e, screenLen, ax, ay, bx, by, hwCode });
       }
     }
@@ -1100,6 +1227,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     });
 
     const drawnRoadNameCenters = new Map<string, { x: number; y: number }[]>();
+    const minRoadLabelSpacing = isMacroTrunkZoom || isDeclutteredZoom ? 250 : 200;
 
     ctx.save();
     ctx.textAlign = 'center';
@@ -1112,7 +1240,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
       const dedupeKey = hwCode ? `shield_${hwCode}` : edge.name;
       const prevCenters = drawnRoadNameCenters.get(dedupeKey) ?? [];
-      if (prevCenters.some((pt) => Math.hypot(pt.x - mx, pt.y - my) < 200)) {
+      if (prevCenters.some((pt) => Math.hypot(pt.x - mx, pt.y - my) < minRoadLabelSpacing)) {
         continue;
       }
 
@@ -1124,6 +1252,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         drawnRoadNameCenters.set(dedupeKey, prevCenters);
         continue;
       }
+
+      if (isMacroTrunkZoom && edge.roadClass !== 'county') continue;
 
       const rStyle = getRoadStyle(edge.roadClass);
       const fontSize = rStyle.order >= 4 ? 12 : 11;
@@ -1191,24 +1321,37 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           (route.destination.buildingId && route.destination.buildingId === b.id) ||
           (route.waypoints ?? []).some((w) => w.buildingId === b.id));
 
+      // At max zoom-out (macro trunk view), hide building icons/labels except selected or active route endpoints
+      if (isMacroTrunkZoom && !isSelected && !isRouteEndpoint) {
+        continue;
+      }
+
       const isPointShape = b.shape !== 'rect' || !b.width || !b.depth;
+      const isSecondaryType = style.priority < 78;
+      const declutteredMinZoom =
+        isDeclutteredZoom && isSecondaryType
+          ? Math.max(style.minZoomForLabel, 0.72)
+          : isDeclutteredZoom && style.priority < 88
+          ? Math.max(style.minZoomForLabel, 0.42)
+          : style.minZoomForLabel;
+
       const showPointIcon =
         isPointShape ||
         style.priority >= 75 ||
         isSelected ||
         isHovered ||
-        camera.zoom >= 0.7;
+        camera.zoom >= (isDeclutteredZoom ? 0.85 : 0.7);
 
       const showLabel =
         isSelected ||
         isHovered ||
         isRouteEndpoint ||
-        camera.zoom >= (isMiniRadar ? Math.max(0.55, style.minZoomForLabel) : style.minZoomForLabel);
+        camera.zoom >= declutteredMinZoom;
 
       if (!showPointIcon && !showLabel) continue;
 
       if (isPointShape || style.priority >= 75 || isSelected || isHovered) {
-        if (isSelected || isHovered || camera.zoom >= style.minZoomForLabel * 0.75) {
+        if (isSelected || isHovered || isRouteEndpoint || camera.zoom >= declutteredMinZoom * 0.75) {
           const iconR = isSelected ? 11 : isPointShape ? 9 : 7.5;
           ctx.save();
           if (isUndergroundView && !isSelected && !isRouteEndpoint) ctx.globalAlpha = 0.42;
@@ -1253,11 +1396,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const textW = ctx.measureText(b.name).width;
         const offsetY = isPointShape || style.priority >= 75 ? 16 : 0;
 
+        const padX = isDeclutteredZoom ? 10 : 4;
+        const padY = isDeclutteredZoom ? 6 : 3;
         const labelBox: LabelBox = {
-          x1: sx - textW / 2 - 4,
-          y1: sy + offsetY - fontSize / 2 - 3,
-          x2: sx + textW / 2 + 4,
-          y2: sy + offsetY + fontSize / 2 + 3,
+          x1: sx - textW / 2 - padX,
+          y1: sy + offsetY - fontSize / 2 - padY,
+          x2: sx + textW / 2 + padX,
+          y2: sy + offsetY + fontSize / 2 + padY,
         };
 
         if (tryReserveBox(labelBox, isSelected || isHovered)) {
@@ -1276,7 +1421,11 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     }
 
     // 9.5. Highway Interchange Markers & Labels
-    if (layers.roadClasses.highway !== false && camera.zoom >= 0.22) {
+    if (
+      layers.roadClasses.highway !== false &&
+      !isMacroTrunkZoom &&
+      camera.zoom >= (isDeclutteredZoom ? 0.36 : 0.22)
+    ) {
       for (const n of mapData.nodes) {
         if (!n.isInterchange || !n.interchangeName) continue;
         const sx = toScreenX(n.x, n.z);
@@ -1600,10 +1749,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     driveTransitionNodes,
     edgesByElevationAndTier,
     headingMode,
+    hideLabelsOnZoomOut,
     highlightedRoadName,
     hoveredBuildingId,
     isDark,
-    isMiniRadar,
     isUndergroundView,
     layers,
     mapData.buildings,
@@ -1613,8 +1762,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     mapData.metroEdges,
     mapData.metroStations,
     mapData.nodes,
+    mapData.raceRoutes,
     mapData.waterAreas,
     nodeById,
+    pointBuildings,
     rotationRad,
     route,
     selectedBuildingId,
@@ -1680,7 +1831,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       return;
     }
 
-    if (!pickMode && !isMiniRadar) {
+    if (!pickMode) {
       const hitBm = hitTestBookmark(worldPt);
       if (hitBm) {
         setHoveredBuildingId(null);
@@ -1768,7 +1919,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     const worldBefore = screenToWorld(sx, sy, rect.width, rect.height, camera);
 
     const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    const newZoom = Math.max(0.08, Math.min(8, camera.zoom * factor));
+    const newZoom = Math.max(0.06, Math.min(8, camera.zoom * factor));
 
     const dx = sx - rect.width / 2;
     const dy = sy - rect.height / 2;
@@ -1841,7 +1992,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
 
       const scale = dist / pinchRef.current.startDist;
-      const newZoom = Math.max(0.08, Math.min(8, pinchRef.current.startZoom * scale));
+      const newZoom = Math.max(0.06, Math.min(8, pinchRef.current.startZoom * scale));
       const dx = midX - rect.width / 2;
       const dy = midY - rect.height / 2;
       const cosR = Math.cos(rotationRad);
@@ -1931,7 +2082,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       />
 
       {/* Desktop Hover Tooltip */}
-      {hoverTooltip && !isMiniRadar && (
+      {hoverTooltip && (
         <div
           className="hidden lg:block pointer-events-none fixed z-30 px-2.5 py-1.5 rounded-lg bg-slate-900/92 dark:bg-slate-800/95 text-white shadow-lg border border-white/10 max-w-[240px]"
           style={{

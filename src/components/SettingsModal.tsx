@@ -21,7 +21,7 @@ export interface AppSettings {
   autoHideUnderground: boolean;
   showRemainingDistance: boolean;
   showDriveTransitionAlert: boolean;
-  miniRadarMode: boolean;
+  hideLabelsOnZoomOut: boolean;
   enableWaypoints: boolean;
 }
 
@@ -70,6 +70,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
           greenAreas: Array.isArray(parsed.greenAreas) ? parsed.greenAreas : [],
           metroStations: Array.isArray(parsed.metroStations) ? parsed.metroStations : [],
           metroEdges: Array.isArray(parsed.metroEdges) ? parsed.metroEdges : [],
+          raceRoutes: Array.isArray(parsed.raceRoutes) ? parsed.raceRoutes : [],
         });
         onAfterAction?.();
       } catch (err) {
@@ -320,36 +321,32 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              const nextVal = !settings.miniRadarMode;
+            onClick={() =>
               onChangeSettings({
                 ...settings,
-                miniRadarMode: nextVal,
-              });
-              if (nextVal) {
-                onAfterAction?.();
-              }
-            }}
+                hideLabelsOnZoomOut: !settings.hideLabelsOnZoomOut,
+              })
+            }
             className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
-              settings.miniRadarMode
+              settings.hideLabelsOnZoomOut
                 ? 'border-blue-500/70 bg-blue-50/70 dark:bg-blue-950/35 text-slate-900 dark:text-slate-100'
                 : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400'
             }`}
           >
             <div className="min-w-0">
-              <div className="font-medium">迷你雷達</div>
+              <div className="font-medium">縮小畫面隱藏部分標示</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                極簡懸浮視窗模式，保留指北針、所在縣市與路牌
+                縮小時自動隱藏次要地標與一般街道路名，保留主要幹線
               </div>
             </div>
             <span
               className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
-                settings.miniRadarMode
+                settings.hideLabelsOnZoomOut
                   ? 'bg-blue-600 border-blue-600 text-white'
                   : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
               }`}
             >
-              {settings.miniRadarMode && <Check className="w-3 h-3" />}
+              {settings.hideLabelsOnZoomOut && <Check className="w-3 h-3" />}
             </span>
           </button>
         </div>

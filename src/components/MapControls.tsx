@@ -3,14 +3,19 @@ import {
   Check,
   Layers,
   LocateFixed,
+  LogIn,
+  LogOut,
+  MessageSquarePlus,
   Minus,
   Plus,
-  Radar,
   RotateCcw,
   Settings,
+  Shield,
+  User,
 } from 'lucide-react';
 import { BUILDING_STYLES, ROAD_STYLES } from '../constants/mapStyles';
 import { LayerVisibility, MapData } from '../types/map';
+import { AuthUser } from '../utils/auth';
 import { AppSettings, SettingsContent } from './SettingsModal';
 
 interface MapControlsProps {
@@ -21,6 +26,12 @@ interface MapControlsProps {
   onChangeSettings: (next: AppSettings) => void;
   rotationRad?: number;
   isSimulating?: boolean;
+  mode?: 'search' | 'directions';
+  currentUser: AuthUser | null;
+  onOpenAuth: () => void;
+  onOpenAdmin: () => void;
+  onLogout: () => void;
+  onOpenFeedback: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFitMap: () => void;
@@ -32,7 +43,6 @@ interface MapControlsProps {
   mobileBottomOccupied?: boolean;
   hasActiveRoute?: boolean;
   onResetNavigation?: () => void;
-  onEnterMiniRadar?: () => void;
 }
 
 export const MapControls: React.FC<MapControlsProps> = ({
@@ -43,6 +53,12 @@ export const MapControls: React.FC<MapControlsProps> = ({
   onChangeSettings,
   rotationRad = 0,
   isSimulating = false,
+  mode = 'search',
+  currentUser,
+  onOpenAuth,
+  onOpenAdmin,
+  onLogout,
+  onOpenFeedback,
   onZoomIn,
   onZoomOut,
   onFitMap,
@@ -54,9 +70,8 @@ export const MapControls: React.FC<MapControlsProps> = ({
   mobileBottomOccupied = false,
   hasActiveRoute = false,
   onResetNavigation,
-  onEnterMiniRadar,
 }) => {
-  const [openMenu, setOpenMenu] = useState<'layers' | 'settings' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'layers' | 'settings' | 'account' | null>(null);
 
   const isFollowHeading = settings.headingMode === 'follow_heading';
 
@@ -77,7 +92,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
           : '目前：鎖定北方（點擊切換顯示位置與朝向）'
       }
       aria-label={isFollowHeading ? '切換為鎖定北方' : '切換為顯示位置與朝向'}
-      className={`w-11 h-11 md:w-10 md:h-10 rounded-full bg-white/95 md:bg-white dark:bg-slate-900/95 backdrop-blur-md border shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
+      className={`w-10 h-10 md:w-10 md:h-10 rounded-full bg-white/95 md:bg-white dark:bg-slate-900/95 backdrop-blur-md border shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
         isFollowHeading
           ? 'border-blue-500 ring-2 ring-blue-500/25'
           : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -153,12 +168,49 @@ export const MapControls: React.FC<MapControlsProps> = ({
     <>
       {/* Top-Right Floating Controls */}
       <div className="fixed top-3 right-3 md:top-4 md:right-4 z-20 flex flex-col items-end gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 md:gap-2">
+          {/* Feedback button (Desktop/Tablet when not simulating; on mobile inside Account/Menu popover) */}
+          {!isSimulating && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu(null);
+                onOpenFeedback();
+              }}
+              className="hidden md:flex min-h-[40px] h-10 px-3 rounded-xl border shadow-lg items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap bg-white/90 lg:bg-white dark:bg-slate-900/95 lg:dark:bg-slate-900 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
+              title="回饋表單（新增地點／勘誤）"
+            >
+              <MessageSquarePlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span className="hidden lg:inline">回饋</span>
+            </button>
+          )}
+
+          {/* Account / Menu Popover Button (compact on mobile, hidden during simulation on desktop to preserve center HUD clearance) */}
+          <button
+            type="button"
+            onClick={() => setOpenMenu(openMenu === 'account' ? null : 'account')}
+            className={`${
+              isSimulating ? 'hidden' : 'flex'
+            } min-w-[40px] min-h-[40px] w-10 h-10 md:w-auto lg:min-h-[40px] md:px-3 rounded-full md:rounded-xl border shadow-lg items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              openMenu === 'account'
+                ? 'bg-blue-600 text-white border-blue-600'
+                : currentUser
+                ? 'bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 backdrop-blur-md text-slate-800 dark:text-slate-100 border-blue-300 dark:border-blue-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+                : 'bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+            title={currentUser ? `帳號：${currentUser.mcId}` : '帳號與回饋'}
+          >
+            <User className="w-4 h-4 shrink-0" />
+            <span className="hidden lg:inline max-w-[96px] truncate">
+              {currentUser ? currentUser.mcId : '登入'}
+            </span>
+          </button>
+
           {/* Layers Button */}
           <button
             type="button"
             onClick={() => setOpenMenu(openMenu === 'layers' ? null : 'layers')}
-            className={`min-w-[44px] min-h-[44px] w-11 h-11 md:w-auto lg:min-h-[40px] lg:h-10 md:px-3.5 rounded-full md:rounded-xl border shadow-lg flex items-center justify-center gap-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-w-[40px] min-h-[40px] w-10 h-10 md:w-auto lg:min-h-[40px] lg:h-10 md:px-3 rounded-full md:rounded-xl border shadow-lg flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
               openMenu === 'layers'
                 ? 'bg-blue-600 text-white border-blue-600'
                 : 'bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 lg:dark:bg-slate-900 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -169,24 +221,11 @@ export const MapControls: React.FC<MapControlsProps> = ({
             <span className="hidden md:inline">圖層</span>
           </button>
 
-          {/* Mini Radar HUD Mode Button */}
-          {onEnterMiniRadar && (
-            <button
-              type="button"
-              onClick={onEnterMiniRadar}
-              className="min-w-[44px] min-h-[44px] w-11 h-11 md:w-auto lg:min-h-[40px] lg:h-10 md:px-3.5 rounded-full md:rounded-xl border shadow-lg flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 lg:dark:bg-slate-900 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
-              title="迷你雷達模式（懸浮小地圖）"
-            >
-              <Radar className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span className="hidden lg:inline">迷你雷達</span>
-            </button>
-          )}
-
           {/* Settings Button */}
           <button
             type="button"
             onClick={() => setOpenMenu(openMenu === 'settings' ? null : 'settings')}
-            className={`min-w-[44px] min-h-[44px] w-11 h-11 md:w-auto lg:min-h-[40px] lg:h-10 md:px-3.5 rounded-full md:rounded-xl border shadow-lg flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-w-[40px] min-h-[40px] w-10 h-10 md:w-auto lg:min-h-[40px] lg:h-10 md:px-3 rounded-full md:rounded-xl border shadow-lg flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
               openMenu === 'settings'
                 ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100'
                 : 'bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 lg:dark:bg-slate-900 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -198,17 +237,87 @@ export const MapControls: React.FC<MapControlsProps> = ({
           </button>
         </div>
 
-        {/* Floating Reset Navigation / Clear Route Button when route or pins are active */}
+        {/* Floating Reset Navigation / Clear Route Button when route is active in search mode or desktop */}
         {hasActiveRoute && onResetNavigation && openMenu === null && (
           <button
             type="button"
             onClick={onResetNavigation}
-            className="min-h-[44px] lg:min-h-[38px] px-3.5 rounded-full md:rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 shadow-lg flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+            className={`${
+              mode === 'directions' ? 'hidden md:flex' : 'flex'
+            } min-h-[38px] px-3 rounded-full md:rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 shadow-lg items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap mt-10 md:mt-0`}
             title="重製導航並清除路線"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>清除路線</span>
           </button>
+        )}
+
+        {/* Account & Feedback Popover */}
+        {openMenu === 'account' && (
+          <div className="w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl md:rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl p-3.5 space-y-2.5">
+            {currentUser ? (
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  已登入玩家帳號
+                </div>
+                <div className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {currentUser.mcId}
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenAuth();
+                }}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>登入 / 註冊 MC ID</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu(null);
+                onOpenFeedback();
+              }}
+              className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>回饋表單（新增／勘誤）</span>
+            </button>
+
+            {currentUser?.role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenAdmin();
+                }}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>管理員後台</span>
+              </button>
+            )}
+
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onLogout();
+                }}
+                className="w-full min-h-[38px] px-3 rounded-xl border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>登出帳號</span>
+              </button>
+            )}
+          </div>
         )}
 
         {/* Layers Filter Popover */}
@@ -318,6 +427,33 @@ export const MapControls: React.FC<MapControlsProps> = ({
               <button
                 type="button"
                 onClick={() =>
+                  onChangeSettings({
+                    ...settings,
+                    hideLabelsOnZoomOut: !settings.hideLabelsOnZoomOut,
+                  })
+                }
+                className="min-h-[44px] lg:min-h-[34px] flex items-center justify-between px-3 py-2 lg:py-1.5 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <span>縮小畫面隱藏部分標示</span>
+                <span className="font-medium text-blue-600 dark:text-blue-400">
+                  {settings.hideLabelsOnZoomOut ? '開啟' : '關閉'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onLayersChange({ ...layers, showRaceRoutes: !layers.showRaceRoutes })
+                }
+                className="min-h-[44px] lg:min-h-[34px] flex items-center justify-between px-3 py-2 lg:py-1.5 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <span>顯示賽道與賽事路線</span>
+                <span className="font-medium text-blue-600 dark:text-blue-400">
+                  {layers.showRaceRoutes ? '開啟' : '關閉'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
                   onLayersChange({ ...layers, showDistricts: !layers.showDistricts })
                 }
                 className="min-h-[44px] lg:min-h-[34px] flex items-center justify-between px-3 py-2 lg:py-1.5 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
@@ -373,12 +509,13 @@ export const MapControls: React.FC<MapControlsProps> = ({
         )}
       </div>
 
-      {/* Mobile Compact Compass (top-left during simulation, or below top-right controls when idle) */}
-      {isSimulating ? (
+      {/* Mobile Compact Compass: zero collision with top search/chips */}
+      {isSimulating || (mode === 'directions' && openMenu === null) ? (
         <div className="md:hidden fixed top-3 left-3 z-20">{renderCompassButton()}</div>
       ) : (
-        openMenu === null && (
-          <div className="md:hidden fixed top-[66px] right-3 z-20">{renderCompassButton()}</div>
+        openMenu === null &&
+        !mobileBottomOccupied && (
+          <div className="md:hidden fixed bottom-4 left-3 z-20">{renderCompassButton()}</div>
         )
       )}
 

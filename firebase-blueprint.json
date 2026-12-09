@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "Account": {
+      "title": "Account",
+      "description": "Public directory record for registered Minecraft player accounts (never stores passwords or hashes).",
+      "type": "object",
+      "properties": {
+        "mcId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "description": "Display Minecraft username"
+        },
+        "mcIdLower": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Normalized lowercase identifier matching document ID"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user"],
+          "description": "Account role"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["mcId", "mcIdLower", "role", "createdAt"]
+    },
+    "AccountSecret": {
+      "title": "AccountSecret",
+      "description": "Salted SHA-256 digest of the 3-digit PIN for verification only (never listable).",
+      "type": "object",
+      "properties": {
+        "mcIdLower": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "pinSalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["mcIdLower", "pinSalt", "pinHash", "updatedAt"]
+    },
+    "PlaceReview": {
+      "title": "PlaceReview",
+      "description": "User star rating and optional comment for a map location.",
+      "type": "object",
+      "properties": {
+        "placeKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "placeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "authorMcId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "authorIdLower": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "rating": {
+          "type": "integer",
+          "description": "1 to 5 stars"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["placeKey", "placeName", "authorMcId", "authorIdLower", "rating", "comment", "createdAt"]
+    },
+    "PlacePhoto": {
+      "title": "PlacePhoto",
+      "description": "Public compressed photo attached to a specific map location.",
+      "type": "object",
+      "properties": {
+        "placeKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "placeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "authorMcId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "authorIdLower": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 450000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["placeKey", "placeName", "authorMcId", "authorIdLower", "caption", "imageDataUrl", "createdAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Player moderation report against a review or photo.",
+      "type": "object",
+      "properties": {
+        "targetType": {
+          "type": "string",
+          "enum": ["review", "photo"]
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "placeKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "placeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "reporterMcId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["targetType", "targetId", "placeKey", "placeName", "reason", "reporterMcId", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Registered MC ID directory (public metadata only, zero credentials)."
+    },
+    "/account_secrets/{accountId}": {
+      "schema": { "$ref": "#/entities/AccountSecret" },
+      "description": "Salted PIN digests used solely for single-doc verification."
+    },
+    "/place_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/PlaceReview" },
+      "description": "Public star ratings and comments per place."
+    },
+    "/place_photos/{photoId}": {
+      "schema": { "$ref": "#/entities/PlacePhoto" },
+      "description": "Public photos uploaded to specific map locations."
+    },
+    "/content_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Reported reviews and photos for moderation."
+    }
+  }
+}

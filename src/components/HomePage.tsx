@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FileText, Navigation, Settings } from 'lucide-react';
+import { FileText, LogIn, LogOut, MessageSquarePlus, Navigation, Settings, Shield } from 'lucide-react';
 import { MapData } from '../types/map';
+import { AuthUser } from '../utils/auth';
 import { ChangelogModal } from './ChangelogModal';
 import { AppSettings, SettingsModal } from './SettingsModal';
 
@@ -8,7 +9,12 @@ interface HomePageProps {
   settings: AppSettings;
   onChangeSettings: (next: AppSettings) => void;
   mapData: MapData | null;
+  currentUser: AuthUser | null;
   onStart: () => void;
+  onOpenFeedback: () => void;
+  onOpenAuth: () => void;
+  onOpenAdmin: () => void;
+  onLogout: () => void;
   onImportJson: (data: MapData) => void;
   onImportError: (msg: string) => void;
   onResetDefaultMap: () => void;
@@ -37,7 +43,12 @@ export const HomePage: React.FC<HomePageProps> = ({
   settings,
   onChangeSettings,
   mapData,
+  currentUser,
   onStart,
+  onOpenFeedback,
+  onOpenAuth,
+  onOpenAdmin,
+  onLogout,
   onImportJson,
   onImportError,
   onResetDefaultMap,
@@ -292,7 +303,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           維爾多地圖
         </h1>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          -維爾多深度報導有限公司 版權所有
+          高管處
         </p>
 
         <div className="mt-7 flex flex-col gap-2.5">
@@ -322,12 +333,57 @@ export const HomePage: React.FC<HomePageProps> = ({
             <FileText className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>更新日誌</span>
           </button>
+
+          <button
+            type="button"
+            onClick={onOpenFeedback}
+            className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <MessageSquarePlus className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>回饋表單（新增／勘誤）</span>
+          </button>
+
+          {currentUser ? (
+            <div className="pt-1 flex items-center gap-2">
+              <div className="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl md:rounded-lg bg-slate-100 dark:bg-slate-800/80 text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-center truncate">
+                已登入：{currentUser.mcId}
+              </div>
+              {currentUser.role === 'admin' && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="min-h-[40px] px-3 rounded-xl md:rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>管理</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onLogout}
+                className="min-h-[40px] px-3 rounded-xl md:rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0"
+                title="登出"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>登出</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/30 hover:bg-blue-100/70 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <LogIn className="w-4 h-4 shrink-0" />
+              <span>登入 / 註冊 MC ID</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Bottom-left Version Label */}
       <div className="pointer-events-none fixed bottom-4 left-5 z-10 font-mono-num text-xs font-medium text-slate-600 dark:text-slate-400">
-        版本: V1.0
+        版本: V1.1
       </div>
 
       <SettingsModal

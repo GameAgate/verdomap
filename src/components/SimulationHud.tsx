@@ -138,13 +138,9 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
     return best;
   }, [frame.currentRouteBlocks, frame.finished, route.driveTransitions, showDriveTransitionAlert]);
 
-  const desktopLeftClass = sidebarCollapsed
-    ? 'lg:left-44 lg:right-48'
-    : 'lg:left-[472px] lg:right-48';
-
-  const desktopBottomLeftClass = sidebarCollapsed
-    ? 'lg:left-40 lg:right-20'
-    : 'lg:left-[412px] lg:right-20';
+  const desktopHudSpanClass = sidebarCollapsed
+    ? 'lg:left-[144px] lg:right-[184px]'
+    : 'lg:left-[412px] lg:right-[184px]';
 
   const activeShield = frame.currentHighwayRoute || currentStep?.highwayRoute;
 
@@ -152,7 +148,7 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
     <>
       {/* Top Maneuver Banner + Prev/Next Step Controls + Road Sign Auxiliary Display */}
       <div
-        className={`pointer-events-none fixed inset-x-0 top-16 md:top-4 md:left-[368px] md:right-48 ${desktopLeftClass} z-20 flex flex-col items-center gap-2 px-3`}
+        className={`pointer-events-none fixed inset-x-0 top-[64px] md:top-4 md:left-[368px] md:right-[184px] ${desktopHudSpanClass} z-20 flex flex-col items-center gap-2 px-3`}
       >
         <div
           className={`pointer-events-auto w-full max-w-md rounded-2xl md:rounded-xl text-white shadow-xl border overflow-hidden transition-colors duration-200 ${
@@ -396,7 +392,7 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
 
       {/* Bottom Compact Status & Playback Dock */}
       <div
-        className={`pointer-events-none fixed inset-x-0 bottom-3 md:bottom-4 md:left-[368px] md:right-20 ${desktopBottomLeftClass} z-20 flex flex-col items-center gap-2 px-3`}
+        className={`pointer-events-none fixed inset-x-0 bottom-3 md:bottom-4 md:left-[368px] md:right-[184px] ${desktopHudSpanClass} z-20 flex flex-col items-center gap-2 px-3`}
       >
         {!followCamera && (
           <button

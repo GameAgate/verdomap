@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidLowerId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 48 && id.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAccountCreate(data, accountId) {
+      return data.keys().hasAll(['mcId', 'mcIdLower', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['mcId', 'mcIdLower', 'role', 'createdAt']) &&
+        data.mcId is string && data.mcId.size() >= 2 && data.mcId.size() <= 32 &&
+        data.mcIdLower is string && data.mcIdLower == accountId &&
+        data.role == 'user' &&
+        data.createdAt == request.time;
+    }
+
+    function isValidAccountSecret(data, accountId) {
+      return data.keys().hasAll(['mcIdLower', 'pinSalt', 'pinHash', 'updatedAt']) &&
+        data.keys().hasOnly(['mcIdLower', 'pinSalt', 'pinHash', 'updatedAt']) &&
+        data.mcIdLower is string && data.mcIdLower == accountId &&
+        data.pinSalt is string && data.pinSalt.size() >= 16 && data.pinSalt.size() <= 64 &&
+        data.pinHash is string && data.pinHash.size() == 64 && data.pinHash.matches('^[a-f0-9]{64}$') &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPlaceReview(data) {
+      return data.keys().hasAll(['placeKey', 'placeName', 'authorMcId', 'authorIdLower', 'rating', 'comment', 'createdAt']) &&
+        data.keys().hasOnly(['placeKey', 'placeName', 'authorMcId', 'authorIdLower', 'rating', 'comment', 'createdAt']) &&
+        data.placeKey is string && data.placeKey.size() >= 1 && data.placeKey.size() <= 128 &&
+        data.placeName is string && data.placeName.size() >= 1 && data.placeName.size() <= 120 &&
+        data.authorMcId is string && data.authorMcId.size() >= 2 && data.authorMcId.size() <= 32 &&
+        isValidLowerId(data.authorIdLower) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() <= 400 &&
+        data.createdAt == request.time;
+    }
+
+    function isValidPlacePhoto(data) {
+      return data.keys().hasAll(['placeKey', 'placeName', 'authorMcId', 'authorIdLower', 'caption', 'imageDataUrl', 'createdAt']) &&
+        data.keys().hasOnly(['placeKey', 'placeName', 'authorMcId', 'authorIdLower', 'caption', 'imageDataUrl', 'createdAt']) &&
+        data.placeKey is string && data.placeKey.size() >= 1 && data.placeKey.size() <= 128 &&
+        data.placeName is string && data.placeName.size() >= 1 && data.placeName.size() <= 120 &&
+        data.authorMcId is string && data.authorMcId.size() >= 2 && data.authorMcId.size() <= 32 &&
+        isValidLowerId(data.authorIdLower) &&
+        data.caption is string && data.caption.size() <= 160 &&
+        data.imageDataUrl is string && data.imageDataUrl.size() >= 20 && data.imageDataUrl.size() <= 450000 &&
+        data.imageDataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$') &&
+        data.createdAt == request.time;
+    }
+
+    function isValidContentReport(data) {
+      return data.keys().hasAll(['targetType', 'targetId', 'placeKey', 'placeName', 'reason', 'reporterMcId', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['targetType', 'targetId', 'placeKey', 'placeName', 'reason', 'reporterMcId', 'status', 'createdAt']) &&
+        data.targetType in ['review', 'photo'] &&
+        isValidId(data.targetId) &&
+        data.placeKey is string && data.placeKey.size() >= 1 && data.placeKey.size() <= 128 &&
+        data.placeName is string && data.placeName.size() >= 1 && data.placeName.size() <= 120 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 300 &&
+        data.reporterMcId is string && data.reporterMcId.size() >= 1 && data.reporterMcId.size() <= 32 &&
+        data.status in ['open', 'resolved'] &&
+        data.createdAt is timestamp;
+    }
+
+    // Registered account public directory (zero password/hash fields)
+    match /accounts/{accountId} {
+      allow get: if isValidLowerId(accountId);
+      allow list: if resource.data.role == 'user' && resource.data.mcId is string && resource.data.mcId.size() <= 32;
+      allow create: if isValidLowerId(accountId) &&
+        isValidAccountCreate(incoming(), accountId) &&
+        existsAfter(/databases/$(database)/documents/account_secrets/$(accountId));
+      allow update: if false;
+      allow delete: if isValidLowerId(accountId);
+    }
+
+    // Salted PIN digests (single-doc lookup only, list blocked)
+    match /account_secrets/{accountId} {
+      allow get: if isValidLowerId(accountId);
+      allow list: if false;
+      allow create: if isValidLowerId(accountId) &&
+        isValidAccountSecret(incoming(), accountId) &&
+        existsAfter(/databases/$(database)/documents/accounts/$(accountId));
+      allow update: if isValidLowerId(accountId) &&
+        isValidAccountSecret(incoming(), accountId) &&
+        incoming().mcIdLower == existing().mcIdLower &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['pinSalt', 'pinHash', 'updatedAt']);
+      allow delete: if isValidLowerId(accountId);
+    }
+
+    // Public place ratings & comments
+    match /place_reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if resource.data.placeKey is string && resource.data.placeKey.size() <= 128;
+      allow create: if isValidId(reviewId) && isValidPlaceReview(incoming());
+      allow update: if false;
+      allow delete: if isValidId(reviewId);
+    }
+
+    // Public place photos
+    match /place_photos/{photoId} {
+      allow get: if isValidId(photoId);
+      allow list: if resource.data.placeKey is string && resource.data.placeKey.size() <= 128;
+      allow create: if isValidId(photoId) && isValidPlacePhoto(incoming());
+      allow update: if false;
+      allow delete: if isValidId(photoId);
+    }
+
+    // Moderation reports
+    match /content_reports/{reportId} {
+      allow get: if isValidId(reportId);
+      allow list: if resource.data.targetType in ['review', 'photo'];
+      allow create: if isValidId(reportId) &&
+        isValidContentReport(incoming()) &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(reportId) &&
+        isValidContentReport(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+        incoming().status == 'resolved' &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(reportId);
+    }
+  }
+}

@@ -122,6 +122,14 @@ export interface MetroEdge {
   length?: number;
 }
 
+export interface RaceRoute {
+  id: string;
+  name: string;
+  color?: string;
+  isLoop?: boolean;
+  points: Point2D[];
+}
+
 export interface MapData {
   metadata: MapMetadata;
   nodes: MapNode[];
@@ -134,6 +142,7 @@ export interface MapData {
   greenAreas?: MapArea[];
   metroStations?: MetroStation[];
   metroEdges?: MetroEdge[];
+  raceRoutes?: RaceRoute[];
 }
 
 export type RoutePreference = 'fastest' | 'shortest' | 'transit';
@@ -245,6 +254,7 @@ export interface LayerVisibility {
   showDistricts: boolean;
   showGrid: boolean;
   showMetro: boolean;
+  showRaceRoutes?: boolean;
 }
 
 export interface CameraState {

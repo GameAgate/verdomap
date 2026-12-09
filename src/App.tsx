@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AdminModal } from './components/AdminModal';
+import { AuthModal } from './components/AuthModal';
+import { FeedbackModal } from './components/FeedbackModal';
 import { HomePage } from './components/HomePage';
 import { MapCanvas } from './components/MapCanvas';
 import { MapControls } from './components/MapControls';
-import { MiniRadarHud } from './components/MiniRadarHud';
 import { MobileSheetState, SearchSidebar } from './components/SearchSidebar';
 import { AppSettings } from './components/SettingsModal';
 import { SimulationHud } from './components/SimulationHud';
@@ -19,13 +21,14 @@ import {
   RoutePreference,
   VehicleId,
 } from './types/map';
+import { AuthUser, clearSession, loadSavedSession } from './utils/auth';
 import { findDistrictForPoint, parseCoordinateInput, projectPointOnSegment } from './utils/geometry';
 import { buildRoadGraph } from './utils/graph';
 import { calculateRoute } from './utils/pathfinding';
 import { createRouteSignLookup, getActiveRoadSign } from './utils/roadSigns';
 import { buildSimulationTrack, evaluateSimulationAt } from './utils/simulation';
 
-const DEFAULT_MAP_URL = './assets/aistudio/______test_______19__7567babe.json';
+const DEFAULT_MAP_URL = './assets/aistudio/______test_______21__f139da1f.json';
 const BOOKMARKS_STORAGE_KEY = 'verdomap_bookmarks_v1';
 const VALID_VEHICLES: ReadonlySet<VehicleId> = new Set([
   'pedestrian',
@@ -156,11 +159,19 @@ export default function App() {
     autoHideUnderground: false,
     showRemainingDistance: true,
     showDriveTransitionAlert: true,
-    miniRadarMode: false,
+    hideLabelsOnZoomOut: true,
     enableWaypoints: true,
   });
   const isDark = settings.isDark;
   const [layers, setLayers] = useState<LayerVisibility>(createDefaultLayerVisibility);
+
+  // Account, Admin & Feedback state
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(loadSavedSession);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+  const [feedbackDefaultLoc, setFeedbackDefaultLoc] = useState('');
+  const [communityRefreshNonce, setCommunityRefreshNonce] = useState(0);
 
   const [camera, setCamera] = useState<CameraState>({ x: -2060, z: 2880, zoom: 0.75 });
   const cameraRef = useRef<CameraState>(camera);
@@ -188,14 +199,8 @@ export default function App() {
   const [mobileSheetState, setMobileSheetState] = useState<MobileSheetState>('half');
   const [cursorCoord, setCursorCoord] = useState<Point2D | null>(null);
 
-  // Underground manual tracking & Mini Radar HUD mode (synced with settings.miniRadarMode)
+  // Underground manual tracking
   const [trackedPosition, setTrackedPosition] = useState<Point2D | null>(null);
-  const isMiniRadar = settings.miniRadarMode;
-  const setIsMiniRadar = useCallback((nextVal: boolean) => {
-    setSettings((prev) =>
-      prev.miniRadarMode === nextVal ? prev : { ...prev, miniRadarMode: nextVal }
-    );
-  }, []);
 
   // Simulated navigation state
   const [isSimulating, setIsSimulating] = useState(false);
@@ -269,25 +274,25 @@ export default function App() {
     (bounds: { minX: number; maxX: number; minZ: number; maxZ: number }): CameraState => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const hasDesktopPanel = !isMiniRadar && vw >= 1024 && !sidebarCollapsed;
-      const hasTabletPanel = !isMiniRadar && vw >= 768 && vw < 1024;
+      const hasDesktopPanel = vw >= 1024 && !sidebarCollapsed;
+      const hasTabletPanel = vw >= 768 && vw < 1024;
       const leftPad = hasDesktopPanel ? 416 : hasTabletPanel ? 364 : 28;
-      const rightPad = !isMiniRadar && vw >= 768 ? 72 : 28;
+      const rightPad = vw >= 768 ? 72 : 28;
       const topPad = 76;
-      const bottomPad = !isMiniRadar && vw < 768 ? Math.round(vh * 0.25) : 72;
+      const bottomPad = vw < 768 ? Math.round(vh * 0.25) : 72;
 
       const availW = Math.max(180, vw - leftPad - rightPad);
       const availH = Math.max(180, vh - topPad - bottomPad);
 
       const spanX = Math.max(40, bounds.maxX - bounds.minX);
       const spanZ = Math.max(40, bounds.maxZ - bounds.minZ);
-      const zoom = Math.max(0.1, Math.min(3.0, Math.min(availW / spanX, availH / spanZ) * 0.88));
+      const zoom = Math.max(0.06, Math.min(3.0, Math.min(availW / spanX, availH / spanZ) * 0.88));
 
       const centerX = (bounds.minX + bounds.maxX) / 2;
       const centerZ = (bounds.minZ + bounds.maxZ) / 2;
       const sidebarShiftWorld =
         hasDesktopPanel || hasTabletPanel ? (leftPad - rightPad) / (2 * zoom) : 0;
-      const bottomShiftWorld = !isMiniRadar && vw < 768 ? (bottomPad - topPad) / (2 * zoom) : 0;
+      const bottomShiftWorld = vw < 768 ? (bottomPad - topPad) / (2 * zoom) : 0;
 
       return {
         x: centerX - sidebarShiftWorld,
@@ -295,7 +300,7 @@ export default function App() {
         zoom,
       };
     },
-    [isMiniRadar, sidebarCollapsed]
+    [sidebarCollapsed]
   );
 
   const loadDefaultMap = useCallback(
@@ -318,7 +323,6 @@ export default function App() {
           const prefRaw = params.get('pref');
           const vRaw = params.get('v');
           const avoidRaw = params.get('avoid');
-          const radarRaw = params.get('radar');
 
           let hasRouteParams = false;
           if (fromRaw) {
@@ -365,9 +369,6 @@ export default function App() {
           if (avoidRaw === '1' || avoidRaw === 'true') {
             setAvoidClosedRoads(true);
           }
-          if (radarRaw === '1' || radarRaw === 'true') {
-            setSettings((prev) => ({ ...prev, miniRadarMode: true }));
-          }
           if (hasRouteParams) {
             setMode('directions');
             setView('map');
@@ -404,14 +405,13 @@ export default function App() {
       params.set('v', vehicles.join(','));
       if (avoidClosedRoads) params.set('avoid', '1');
     }
-    if (isMiniRadar) params.set('radar', '1');
 
     const queryString = params.toString();
     const nextUrl = `${window.location.pathname}${queryString ? `?${queryString}` : ''}${window.location.hash}`;
     if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [avoidClosedRoads, destination, isMiniRadar, origin, preference, vehicles, waypoints]);
+  }, [avoidClosedRoads, destination, origin, preference, vehicles, waypoints]);
 
   useEffect(() => {
     if (view === 'map') {
@@ -516,15 +516,14 @@ export default function App() {
   const getFollowCameraForPoint = useCallback(
     (pt: Point2D, targetZoom: number, rotRad = mapRotationRef.current): CameraState => {
       const vw = window.innerWidth;
-      const shiftPx = isMiniRadar
-        ? 0
-        : vw >= 1024
-        ? sidebarCollapsed
-          ? 0
-          : 198
-        : vw >= 768
-        ? 170
-        : 0;
+      const shiftPx =
+        vw >= 1024
+          ? sidebarCollapsed
+            ? 0
+            : 198
+          : vw >= 768
+          ? 170
+          : 0;
       const worldShiftX = (shiftPx * Math.cos(rotRad)) / targetZoom;
       const worldShiftZ = (-shiftPx * Math.sin(rotRad)) / targetZoom;
       return {
@@ -533,7 +532,7 @@ export default function App() {
         zoom: targetZoom,
       };
     },
-    [isMiniRadar, sidebarCollapsed]
+    [sidebarCollapsed]
   );
 
   // Smoothly animate mapRotationRad when toggling headingMode or stopping simulation while paused
@@ -675,24 +674,23 @@ export default function App() {
       }
       const vw = window.innerWidth;
       const z = targetZoom ?? Math.max(cameraRef.current.zoom, 1.35);
-      const shiftPx = isMiniRadar
-        ? 0
-        : vw >= 1024
-        ? sidebarCollapsed
-          ? 0
-          : 198
-        : vw >= 768
-        ? 170
-        : 0;
+      const shiftPx =
+        vw >= 1024
+          ? sidebarCollapsed
+            ? 0
+            : 198
+          : vw >= 768
+          ? 170
+          : 0;
       const sidebarShiftWorld = shiftPx / z;
-      const mobileBottomShiftWorld = !isMiniRadar && vw < 768 ? 90 / z : 0;
+      const mobileBottomShiftWorld = vw < 768 ? 90 / z : 0;
       animateCameraTo({
         x: pt.x - sidebarShiftWorld,
         z: pt.z + mobileBottomShiftWorld,
         zoom: z,
       });
     },
-    [animateCameraTo, isMiniRadar, isSimulating, sidebarCollapsed]
+    [animateCameraTo, isSimulating, sidebarCollapsed]
   );
 
   const handleSelectBuilding = useCallback(
@@ -811,19 +809,11 @@ export default function App() {
         return;
       }
 
-      if (!isMiniRadar && mode === 'directions') {
+      if (mode === 'directions') {
         if (!origin) {
           setOrigin({
             kind: 'coord',
             label: '地圖起點',
-            x: pt.x,
-            z: pt.z,
-            districtName: dName,
-          });
-        } else if (!destination) {
-          setDestination({
-            kind: 'coord',
-            label: '地圖終點',
             x: pt.x,
             z: pt.z,
             districtName: dName,
@@ -838,7 +828,7 @@ export default function App() {
       setSelectedCoord(pt);
       setMobileSheetState('half');
     },
-    [applyPickedLocation, destination, isMiniRadar, mapData, mode, origin, pickMode]
+    [applyPickedLocation, mapData, mode, origin, pickMode]
   );
 
   const handleImportJson = useCallback(
@@ -927,20 +917,51 @@ export default function App() {
     return copied;
   }, [syncUrlWithState]);
 
+  const handleLogout = useCallback(() => {
+    clearSession();
+    setCurrentUser(null);
+  }, []);
+
   if (view === 'home') {
     return (
-      <HomePage
-        settings={settings}
-        onChangeSettings={setSettings}
-        mapData={mapData}
-        onStart={() => setView('map')}
-        onImportJson={handleImportJson}
-        onImportError={(msg) => {
-          setImportMessage({ type: 'error', text: msg });
-          setTimeout(() => setImportMessage(null), 3200);
-        }}
-        onResetDefaultMap={() => loadDefaultMap(true)}
-      />
+      <>
+        <HomePage
+          settings={settings}
+          onChangeSettings={setSettings}
+          mapData={mapData}
+          currentUser={currentUser}
+          onStart={() => setView('map')}
+          onOpenFeedback={() => {
+            setFeedbackDefaultLoc('');
+            setFeedbackModalOpen(true);
+          }}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onOpenAdmin={() => setAdminModalOpen(true)}
+          onLogout={handleLogout}
+          onImportJson={handleImportJson}
+          onImportError={(msg) => {
+            setImportMessage({ type: 'error', text: msg });
+            setTimeout(() => setImportMessage(null), 3200);
+          }}
+          onResetDefaultMap={() => loadDefaultMap(true)}
+        />
+        <AuthModal
+          open={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          onAuthSuccess={setCurrentUser}
+        />
+        <AdminModal
+          open={adminModalOpen}
+          onClose={() => setAdminModalOpen(false)}
+          onCommunityChanged={() => setCommunityRefreshNonce((n) => n + 1)}
+        />
+        <FeedbackModal
+          open={feedbackModalOpen}
+          onClose={() => setFeedbackModalOpen(false)}
+          defaultLocation={feedbackDefaultLoc}
+          defaultMcId={currentUser?.mcId || ''}
+        />
+      </>
     );
   }
 
@@ -1009,8 +1030,8 @@ export default function App() {
         isUndergroundView={isUndergroundView}
         autoHideUnderground={settings.autoHideUnderground}
         showDriveTransitionAlert={settings.showDriveTransitionAlert}
+        hideLabelsOnZoomOut={settings.hideLabelsOnZoomOut}
         bookmarks={bookmarks}
-        isMiniRadar={isMiniRadar}
         pickMode={pickMode}
         onSelectBuilding={(b) => {
           if (pickMode) {
@@ -1046,279 +1067,272 @@ export default function App() {
         onCursorMove={setCursorCoord}
       />
 
-      {isMiniRadar ? (
-        <MiniRadarHud
-          mapData={mapData}
-          cameraCenter={{ x: camera.x, z: camera.z }}
-          simFrame={simFrame}
-          simTrack={simTrack}
+      <SearchSidebar
+        mapData={mapData}
+        mode={mode}
+        onModeChange={(nextMode) => {
+          setMode(nextMode);
+          if (nextMode === 'directions') {
+            setMobileSheetState('half');
+          }
+          if (
+            nextMode === 'directions' &&
+            !destination &&
+            (selectedBuilding || selectedCoord || selectedBookmark)
+          ) {
+            if (selectedBuilding) {
+              setDestination({
+                kind: 'building',
+                label: selectedBuilding.name,
+                x: selectedBuilding.x,
+                z: selectedBuilding.z,
+                buildingId: selectedBuilding.id,
+                building: selectedBuilding,
+                districtName:
+                  findDistrictForPoint(selectedBuilding, mapData.districts) ?? undefined,
+              });
+            } else if (selectedBookmark) {
+              setDestination({
+                kind: 'coord',
+                label: selectedBookmark.label,
+                x: selectedBookmark.x,
+                z: selectedBookmark.z,
+                districtName:
+                  findDistrictForPoint(selectedBookmark, mapData.districts) ?? undefined,
+              });
+            } else if (selectedCoord) {
+              setDestination({
+                kind: 'coord',
+                label: '地圖選取位置',
+                x: selectedCoord.x,
+                z: selectedCoord.z,
+                districtName:
+                  findDistrictForPoint(selectedCoord, mapData.districts) ?? undefined,
+              });
+            }
+          }
+        }}
+        selectedBuilding={selectedBuilding}
+        selectedCoord={selectedCoord}
+        selectedBookmark={selectedBookmark}
+        onSelectBuilding={(b, fly = true) => handleSelectBuilding(b, fly)}
+        onSelectRoad={handleSelectRoad}
+        onSelectCoord={handleSelectCoordFromSearch}
+        onSelectBookmark={(bm, fly = true) => handleSelectBookmark(bm, fly)}
+        onClearSelection={() => {
+          setSelectedBuilding(null);
+          setSelectedCoord(null);
+          setSelectedBookmark(null);
+          setHighlightedRoadName(null);
+          setMobileSheetState('collapsed');
+        }}
+        bookmarks={bookmarks}
+        onAddBookmark={handleAddBookmark}
+        onDeleteBookmark={handleDeleteBookmark}
+        onSetTrackedPosition={handleSetTrackedPosition}
+        origin={origin}
+        waypoints={waypoints}
+        destination={destination}
+        onOriginChange={setOrigin}
+        onWaypointsChange={setWaypoints}
+        onDestinationChange={setDestination}
+        onSwapLocations={() => {
+          const prevO = origin;
+          const prevD = destination;
+          setOrigin(prevD);
+          setDestination(prevO);
+          if (waypoints.length > 1) {
+            setWaypoints((prev) => [...prev].reverse());
+          }
+        }}
+        preference={preference}
+        onPreferenceChange={setPreference}
+        vehicles={vehicles}
+        onVehiclesChange={setVehicles}
+        avoidClosedRoads={avoidClosedRoads}
+        onAvoidClosedRoadsChange={setAvoidClosedRoads}
+        route={route}
+        pickMode={pickMode}
+        onStartPickMode={setPickMode}
+        onFocusPoint={focusPoint}
+        onFitRoute={() => {
+          if (isSimulating) setSimFollowCamera(false);
+          if (route) animateCameraTo(computeBoundsCamera(route.bounds), 420);
+        }}
+        onClearRoute={handleClearRoute}
+        onShareRouteUrl={handleShareRouteUrl}
+        isSimulating={isSimulating}
+        activeStepIndex={simFrame ? simFrame.currentStepIndex : null}
+        onStartSimulation={handleStartSimulation}
+        onStopSimulation={handleStopSimulation}
+        isCollapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileSheetState={mobileSheetState}
+        onMobileSheetStateChange={setMobileSheetState}
+        cameraCenter={{ x: camera.x, z: camera.z }}
+        enableWaypoints={settings.enableWaypoints}
+        showDriveTransitionAlert={settings.showDriveTransitionAlert}
+        currentUser={currentUser}
+        communityRefreshNonce={communityRefreshNonce}
+        onRequireLogin={() => setAuthModalOpen(true)}
+        onOpenFeedbackForPlace={(placeLabel) => {
+          setFeedbackDefaultLoc(placeLabel);
+          setFeedbackModalOpen(true);
+        }}
+      />
+
+      {isSimulating && route && simFrame && simTrack && (
+        <SimulationHud
           route={route}
+          frame={simFrame}
+          track={simTrack}
           roadSign={activeRoadSign}
-          trackedPosition={trackedPosition}
-          isUndergroundView={isUndergroundView}
           isPlaying={simPlaying}
-          headingMode={settings.headingMode}
-          rotationRad={mapRotationRad}
+          speedMultiplier={simSpeed}
+          followCamera={simFollowCamera}
+          sidebarCollapsed={sidebarCollapsed}
           showRemainingDistance={settings.showRemainingDistance}
           showDriveTransitionAlert={settings.showDriveTransitionAlert}
-          onToggleHeadingMode={() =>
-            setSettings((prev) => ({
-              ...prev,
-              headingMode: prev.headingMode === 'follow_heading' ? 'north_up' : 'follow_heading',
-            }))
-          }
           onTogglePlay={() => setSimPlaying((p) => !p)}
-          onStartSimulation={handleStartSimulation}
-          onSetTrackedPosition={handleSetTrackedPosition}
-          onRecenterTracked={() => {
-            const pt = simFrame?.position ?? trackedPosition;
-            if (pt) {
-              if (isSimulating) {
-                setSimFollowCamera(true);
-              }
-              focusPoint(pt, Math.max(cameraRef.current.zoom, 1.35));
+          onRestart={() => {
+            stopAnimation();
+            simTimeRef.current = 0;
+            setSimTimeSec(0);
+            setSimPlaying(true);
+            setSimFollowCamera(true);
+            simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
+          }}
+          onCycleSpeed={() =>
+            setSimSpeed((s) => (s === 0.5 ? 1 : s === 1 ? 2 : s === 2 ? 4 : 0.5))
+          }
+          onToggleFollow={() => {
+            setSimFollowCamera(true);
+            if (!simPlaying) {
+              animateCameraTo(
+                getFollowCameraForPoint(
+                  simFrame.position,
+                  Math.max(cameraRef.current.zoom, 0.95)
+                ),
+                300
+              );
+            } else {
+              simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
             }
           }}
-          onExitMiniRadar={() => setIsMiniRadar(false)}
+          onSeekRatio={(ratio) => {
+            const nextT = Math.max(0, Math.min(1, ratio)) * simTrack.totalSimSeconds;
+            simTimeRef.current = nextT;
+            setSimTimeSec(nextT);
+            const f = evaluateSimulationAt(simTrack, nextT);
+            if (simFollowCamera) {
+              setCamera(getFollowCameraForPoint(f.position, cameraRef.current.zoom));
+            }
+          }}
+          onPrevStep={() => jumpSimulationToStep(simFrame.currentStepIndex - 1)}
+          onNextStep={() => jumpSimulationToStep(simFrame.currentStepIndex + 1)}
+          onStop={handleStopSimulation}
         />
-      ) : (
-        <>
-          <SearchSidebar
-            mapData={mapData}
-            mode={mode}
-            onModeChange={(nextMode) => {
-              setMode(nextMode);
-              if (nextMode === 'directions') {
-                setMobileSheetState('half');
-              }
-              if (
-                nextMode === 'directions' &&
-                !destination &&
-                (selectedBuilding || selectedCoord || selectedBookmark)
-              ) {
-                if (selectedBuilding) {
-                  setDestination({
-                    kind: 'building',
-                    label: selectedBuilding.name,
-                    x: selectedBuilding.x,
-                    z: selectedBuilding.z,
-                    buildingId: selectedBuilding.id,
-                    building: selectedBuilding,
-                    districtName:
-                      findDistrictForPoint(selectedBuilding, mapData.districts) ?? undefined,
-                  });
-                } else if (selectedBookmark) {
-                  setDestination({
-                    kind: 'coord',
-                    label: selectedBookmark.label,
-                    x: selectedBookmark.x,
-                    z: selectedBookmark.z,
-                    districtName:
-                      findDistrictForPoint(selectedBookmark, mapData.districts) ?? undefined,
-                  });
-                } else if (selectedCoord) {
-                  setDestination({
-                    kind: 'coord',
-                    label: '地圖選取位置',
-                    x: selectedCoord.x,
-                    z: selectedCoord.z,
-                    districtName:
-                      findDistrictForPoint(selectedCoord, mapData.districts) ?? undefined,
-                  });
-                }
-              }
-            }}
-            selectedBuilding={selectedBuilding}
-            selectedCoord={selectedCoord}
-            selectedBookmark={selectedBookmark}
-            onSelectBuilding={(b, fly = true) => handleSelectBuilding(b, fly)}
-            onSelectRoad={handleSelectRoad}
-            onSelectCoord={handleSelectCoordFromSearch}
-            onSelectBookmark={(bm, fly = true) => handleSelectBookmark(bm, fly)}
-            onClearSelection={() => {
-              setSelectedBuilding(null);
-              setSelectedCoord(null);
-              setSelectedBookmark(null);
-              setHighlightedRoadName(null);
-              setMobileSheetState('collapsed');
-            }}
-            bookmarks={bookmarks}
-            onAddBookmark={handleAddBookmark}
-            onDeleteBookmark={handleDeleteBookmark}
-            onSetTrackedPosition={handleSetTrackedPosition}
-            origin={origin}
-            waypoints={waypoints}
-            destination={destination}
-            onOriginChange={setOrigin}
-            onWaypointsChange={setWaypoints}
-            onDestinationChange={setDestination}
-            onSwapLocations={() => {
-              const prevO = origin;
-              const prevD = destination;
-              setOrigin(prevD);
-              setDestination(prevO);
-              if (waypoints.length > 1) {
-                setWaypoints((prev) => [...prev].reverse());
-              }
-            }}
-            preference={preference}
-            onPreferenceChange={setPreference}
-            vehicles={vehicles}
-            onVehiclesChange={setVehicles}
-            avoidClosedRoads={avoidClosedRoads}
-            onAvoidClosedRoadsChange={setAvoidClosedRoads}
-            route={route}
-            pickMode={pickMode}
-            onStartPickMode={setPickMode}
-            onFocusPoint={focusPoint}
-            onFitRoute={() => {
-              if (isSimulating) setSimFollowCamera(false);
-              if (route) animateCameraTo(computeBoundsCamera(route.bounds), 420);
-            }}
-            onClearRoute={handleClearRoute}
-            onShareRouteUrl={handleShareRouteUrl}
-            isSimulating={isSimulating}
-            activeStepIndex={simFrame ? simFrame.currentStepIndex : null}
-            onStartSimulation={handleStartSimulation}
-            onStopSimulation={handleStopSimulation}
-            isCollapsed={sidebarCollapsed}
-            onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-            mobileSheetState={mobileSheetState}
-            onMobileSheetStateChange={setMobileSheetState}
-            cameraCenter={{ x: camera.x, z: camera.z }}
-            enableWaypoints={settings.enableWaypoints}
-            showDriveTransitionAlert={settings.showDriveTransitionAlert}
-          />
-
-          {isSimulating && route && simFrame && simTrack && (
-            <SimulationHud
-              route={route}
-              frame={simFrame}
-              track={simTrack}
-              roadSign={activeRoadSign}
-              isPlaying={simPlaying}
-              speedMultiplier={simSpeed}
-              followCamera={simFollowCamera}
-              sidebarCollapsed={sidebarCollapsed}
-              showRemainingDistance={settings.showRemainingDistance}
-              showDriveTransitionAlert={settings.showDriveTransitionAlert}
-              onTogglePlay={() => setSimPlaying((p) => !p)}
-              onRestart={() => {
-                stopAnimation();
-                simTimeRef.current = 0;
-                setSimTimeSec(0);
-                setSimPlaying(true);
-                setSimFollowCamera(true);
-                simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
-              }}
-              onCycleSpeed={() =>
-                setSimSpeed((s) => (s === 0.5 ? 1 : s === 1 ? 2 : s === 2 ? 4 : 0.5))
-              }
-              onToggleFollow={() => {
-                setSimFollowCamera(true);
-                if (!simPlaying) {
-                  animateCameraTo(
-                    getFollowCameraForPoint(
-                      simFrame.position,
-                      Math.max(cameraRef.current.zoom, 0.95)
-                    ),
-                    300
-                  );
-                } else {
-                  simAutoZoomRef.current = Math.max(cameraRef.current.zoom, 0.95);
-                }
-              }}
-              onSeekRatio={(ratio) => {
-                const nextT = Math.max(0, Math.min(1, ratio)) * simTrack.totalSimSeconds;
-                simTimeRef.current = nextT;
-                setSimTimeSec(nextT);
-                const f = evaluateSimulationAt(simTrack, nextT);
-                if (simFollowCamera) {
-                  setCamera(getFollowCameraForPoint(f.position, cameraRef.current.zoom));
-                }
-              }}
-              onPrevStep={() => jumpSimulationToStep(simFrame.currentStepIndex - 1)}
-              onNextStep={() => jumpSimulationToStep(simFrame.currentStepIndex + 1)}
-              onStop={handleStopSimulation}
-            />
-          )}
-
-          {/* Desktop Bottom-Left Live Cursor MC Coordinate & Underground Indicator */}
-          {cursorCoord && (
-            <div
-              className={`pointer-events-none hidden lg:flex fixed bottom-4 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-md text-xs transition-all duration-300 ${
-                sidebarCollapsed ? 'left-4' : 'left-[412px]'
-              }`}
-            >
-              <span className="text-slate-500 dark:text-slate-400 font-medium">MC 座標</span>
-              <span className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">
-                ({Math.round(cursorCoord.x)}, {Math.round(cursorCoord.z)})
-              </span>
-              {isUndergroundView && (
-                <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200 text-[10px] font-semibold">
-                  地下道透視中
-                </span>
-              )}
-            </div>
-          )}
-
-          <MapControls
-            mapData={mapData}
-            layers={layers}
-            onLayersChange={setLayers}
-            settings={settings}
-            onChangeSettings={setSettings}
-            rotationRad={mapRotationRad}
-            isSimulating={isSimulating}
-            mobileBottomOccupied={mobileBottomOccupied}
-            hasActiveRoute={!isSimulating && !pickMode && Boolean(origin || destination || route)}
-            onResetNavigation={handleClearRoute}
-            onEnterMiniRadar={() => setIsMiniRadar(true)}
-            onZoomIn={() => {
-              if (isSimulating && simPlaying) {
-                simAutoZoomRef.current = Math.min(
-                  8,
-                  (simAutoZoomRef.current ?? cameraRef.current.zoom) * 1.4
-                );
-              } else {
-                animateCameraTo(
-                  { ...cameraRef.current, zoom: Math.min(8, cameraRef.current.zoom * 1.4) },
-                  220
-                );
-              }
-            }}
-            onZoomOut={() => {
-              if (isSimulating && simPlaying) {
-                simAutoZoomRef.current = Math.max(
-                  0.08,
-                  (simAutoZoomRef.current ?? cameraRef.current.zoom) / 1.4
-                );
-              } else {
-                animateCameraTo(
-                  { ...cameraRef.current, zoom: Math.max(0.08, cameraRef.current.zoom / 1.4) },
-                  220
-                );
-              }
-            }}
-            onFitMap={() => {
-              if (isSimulating) setSimFollowCamera(false);
-              animateCameraTo(computeBoundsCamera(roadGraph.bounds), 420);
-            }}
-            onImportJson={handleImportJson}
-            onImportError={(msg) => {
-              setImportMessage({ type: 'error', text: msg });
-              setTimeout(() => setImportMessage(null), 3200);
-            }}
-            onResetDefaultMap={() => loadDefaultMap(true)}
-            onBackToHome={() => {
-              setIsSimulating(false);
-              setSimPlaying(false);
-              setView('home');
-            }}
-            importMessage={importMessage}
-          />
-        </>
       )}
+
+      {/* Desktop Bottom-Left Live Cursor MC Coordinate & Underground Indicator */}
+      {cursorCoord && !isSimulating && (
+        <div
+          className={`pointer-events-none hidden lg:flex fixed bottom-4 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-md text-xs transition-all duration-300 ${
+            sidebarCollapsed ? 'left-4' : 'left-[412px]'
+          }`}
+        >
+          <span className="text-slate-500 dark:text-slate-400 font-medium">MC 座標</span>
+          <span className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">
+            ({Math.round(cursorCoord.x)}, {Math.round(cursorCoord.z)})
+          </span>
+          {isUndergroundView && (
+            <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200 text-[10px] font-semibold">
+              地下道透視中
+            </span>
+          )}
+        </div>
+      )}
+
+      <MapControls
+        mapData={mapData}
+        layers={layers}
+        onLayersChange={setLayers}
+        settings={settings}
+        onChangeSettings={setSettings}
+        rotationRad={mapRotationRad}
+        isSimulating={isSimulating}
+        mode={mode}
+        currentUser={currentUser}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenAdmin={() => setAdminModalOpen(true)}
+        onLogout={handleLogout}
+        onOpenFeedback={() => {
+          setFeedbackDefaultLoc('');
+          setFeedbackModalOpen(true);
+        }}
+        mobileBottomOccupied={mobileBottomOccupied}
+        hasActiveRoute={!isSimulating && !pickMode && Boolean(origin || destination || route)}
+        onResetNavigation={handleClearRoute}
+        onZoomIn={() => {
+          if (isSimulating && simPlaying) {
+            simAutoZoomRef.current = Math.min(
+              8,
+              (simAutoZoomRef.current ?? cameraRef.current.zoom) * 1.4
+            );
+          } else {
+            animateCameraTo(
+              { ...cameraRef.current, zoom: Math.min(8, cameraRef.current.zoom * 1.4) },
+              220
+            );
+          }
+        }}
+        onZoomOut={() => {
+          if (isSimulating && simPlaying) {
+            simAutoZoomRef.current = Math.max(
+              0.06,
+              (simAutoZoomRef.current ?? cameraRef.current.zoom) / 1.4
+            );
+          } else {
+            animateCameraTo(
+              { ...cameraRef.current, zoom: Math.max(0.06, cameraRef.current.zoom / 1.4) },
+              220
+            );
+          }
+        }}
+        onFitMap={() => {
+          if (isSimulating) setSimFollowCamera(false);
+          animateCameraTo(computeBoundsCamera(roadGraph.bounds), 420);
+        }}
+        onImportJson={handleImportJson}
+        onImportError={(msg) => {
+          setImportMessage({ type: 'error', text: msg });
+          setTimeout(() => setImportMessage(null), 3200);
+        }}
+        onResetDefaultMap={() => loadDefaultMap(true)}
+        onBackToHome={() => {
+          setIsSimulating(false);
+          setSimPlaying(false);
+          setView('home');
+        }}
+        importMessage={importMessage}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthSuccess={setCurrentUser}
+      />
+      <AdminModal
+        open={adminModalOpen}
+        onClose={() => setAdminModalOpen(false)}
+        onCommunityChanged={() => setCommunityRefreshNonce((n) => n + 1)}
+      />
+      <FeedbackModal
+        open={feedbackModalOpen}
+        onClose={() => setFeedbackModalOpen(false)}
+        defaultLocation={feedbackDefaultLoc}
+        defaultMcId={currentUser?.mcId || ''}
+      />
     </main>
   );
 }
