@@ -16,6 +16,18 @@ interface ChangelogEntry {
 
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: 'V1.1e',
+    date: '26/12/9',
+    sections: [
+      {
+        heading: '1. 管理員後台修正',
+        items: [
+          '修正管理員後台「帳號管理」分頁無法讀取已註冊玩家帳號清單的資料庫權限問題。',
+        ],
+      },
+    ],
+  },
+  {
     version: 'V1.1d',
     date: '26/12/9',
     sections: [

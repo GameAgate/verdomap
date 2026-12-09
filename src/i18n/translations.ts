@@ -332,7 +332,7 @@ const ZH_TW_STRINGS = {
   logoutAccount: '登出帳號',
   adminShort: '管理',
   adminPanel: '管理員後台',
-  versionLabel: '版本: V1.1d',
+  versionLabel: '版本: V1.1e',
   authorityShort: '高管處',
 
   // Settings
@@ -599,7 +599,7 @@ const EN_STRINGS: Record<TranslationKey, string> = {
   logoutAccount: 'Sign Out',
   adminShort: 'Admin',
   adminPanel: 'Admin Console',
-  versionLabel: 'Version: V1.1d',
+  versionLabel: 'Version: V1.1e',
   authorityShort: 'Highway Admin',
 
   // Settings

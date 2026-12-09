@@ -92,7 +92,7 @@ service cloud.firestore {
     // Registered account public directory (zero password/hash fields)
     match /accounts/{accountId} {
       allow get: if isValidLowerId(accountId);
-      allow list: if resource.data.role == 'user' && resource.data.mcId is string && resource.data.mcId.size() <= 32;
+      allow list: if resource.data.role == 'user';
       allow create: if isValidLowerId(accountId) &&
         isValidAccountCreate(incoming(), accountId) &&
         existsAfter(/databases/$(database)/documents/account_secrets/$(accountId));
