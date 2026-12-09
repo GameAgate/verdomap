@@ -14,6 +14,7 @@ import { MapData } from '../types/map';
 import { AuthUser } from '../utils/auth';
 import { ChangelogModal } from './ChangelogModal';
 import { HowToUseModal } from './HowToUseModal';
+import { RoleGroupBadge } from './RoleGroupBadge';
 import { AppSettings, SettingsModal } from './SettingsModal';
 
 interface HomePageProps {
@@ -327,6 +328,11 @@ export const HomePage: React.FC<HomePageProps> = ({
               <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 px-1 truncate max-w-[120px]">
                 {currentUser.mcId}
               </span>
+              <RoleGroupBadge
+                roleGroup={currentUser.roleGroup}
+                isMapCreator={currentUser.role === 'admin'}
+                compact
+              />
               {currentUser.role === 'admin' && (
                 <button
                   type="button"

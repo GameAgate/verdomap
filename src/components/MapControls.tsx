@@ -17,6 +17,7 @@ import { BUILDING_STYLES, ROAD_STYLES } from '../constants/mapStyles';
 import { useI18n } from '../i18n/LanguageContext';
 import { LayerVisibility, MapData } from '../types/map';
 import { AuthUser } from '../utils/auth';
+import { RoleGroupBadge } from './RoleGroupBadge';
 import { AppSettings, SettingsContent } from './SettingsModal';
 
 interface MapControlsProps {
@@ -268,8 +269,15 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
                   {t('loggedInAccount')}
                 </div>
-                <div className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                  {currentUser.mcId}
+                <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {currentUser.mcId}
+                  </span>
+                  <RoleGroupBadge
+                    roleGroup={currentUser.roleGroup}
+                    isMapCreator={currentUser.role === 'admin'}
+                    compact
+                  />
                 </div>
               </div>
             ) : (

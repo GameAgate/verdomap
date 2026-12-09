@@ -14,7 +14,11 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { BookmarkPlace, MapBuilding, Point2D } from '../types/map';
-import { AuthUser } from './auth';
+import {
+  AuthUser,
+  getAccountCommentCooldownUntil,
+  setAccountCommentCooldownUntil,
+} from './auth';
 
 export interface PlaceReviewItem {
   id: string;
@@ -190,6 +194,133 @@ export async function fetchPlaceCommunity(placeKey: string): Promise<{
   return { reviews, photos };
 }
 
+export const COMMENT_SPAM_WINDOW_MS = 3 * 60 * 1000;
+export const COMMENT_SPAM_MAX_IN_WINDOW = 7;
+export const COMMENT_SPAM_COOLDOWN_MS = 2 * 60 * 1000;
+
+const COOLDOWN_STORAGE_KEY = 'verdomap_comment_cooldown_v1';
+const RECENT_REVIEW_TS_KEY = 'verdomap_recent_review_ts_v1';
+
+export class CommentCooldownError extends Error {
+  cooldownUntilMs: number;
+  constructor(cooldownUntilMs: number, message: string) {
+    super(message);
+    this.name = 'CommentCooldownError';
+    this.cooldownUntilMs = cooldownUntilMs;
+  }
+}
+
+export function formatCooldownRemaining(untilMs: number, language = 'zh-TW'): string {
+  const sec = Math.max(1, Math.ceil((untilMs - Date.now()) / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (language === 'en') {
+    return m > 0 ? `${m}m ${s}s` : `${s}s`;
+  }
+  return m > 0 ? `${m} 分 ${s} 秒` : `${s} 秒`;
+}
+
+function readLocalCooldownMap(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(COOLDOWN_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalCooldownUntil(mcIdLower: string, untilMs: number): void {
+  try {
+    const map = readLocalCooldownMap();
+    map[mcIdLower] = untilMs;
+    window.localStorage.setItem(COOLDOWN_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+function readLocalRecentReviewTimestamps(mcIdLower: string, nowMs: number): number[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_REVIEW_TS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const arr = parsed[mcIdLower];
+    if (!Array.isArray(arr)) return [];
+    const cutoff = nowMs - COMMENT_SPAM_WINDOW_MS;
+    return arr.filter((t): t is number => typeof t === 'number' && t >= cutoff && t <= nowMs + 5000);
+  } catch {
+    return [];
+  }
+}
+
+function appendLocalRecentReviewTimestamp(mcIdLower: string, nowMs: number): void {
+  try {
+    const raw = window.localStorage.getItem(RECENT_REVIEW_TS_KEY);
+    const parsed = (raw ? JSON.parse(raw) : {}) as Record<string, unknown>;
+    const cutoff = nowMs - COMMENT_SPAM_WINDOW_MS;
+    const prev = Array.isArray(parsed[mcIdLower])
+      ? (parsed[mcIdLower] as unknown[]).filter(
+          (t): t is number => typeof t === 'number' && t >= cutoff && t <= nowMs + 5000
+        )
+      : [];
+    prev.push(nowMs);
+    parsed[mcIdLower] = prev.slice(-20);
+    window.localStorage.setItem(RECENT_REVIEW_TS_KEY, JSON.stringify(parsed));
+  } catch {
+    // ignore
+  }
+}
+
+export async function getActiveCommentCooldownUntil(user: AuthUser): Promise<number> {
+  const localMap = readLocalCooldownMap();
+  const localUntil = localMap[user.mcIdLower] ?? 0;
+  const remoteUntil =
+    user.role === 'user' ? await getAccountCommentCooldownUntil(user.mcIdLower) : 0;
+  const maxUntil = Math.max(localUntil, remoteUntil);
+  if (maxUntil > Date.now()) {
+    if (maxUntil > localUntil) {
+      writeLocalCooldownUntil(user.mcIdLower, maxUntil);
+    }
+    return maxUntil;
+  }
+  return 0;
+}
+
+export async function fetchAllPlaceReviews(): Promise<PlaceReviewItem[]> {
+  try {
+    const q = query(
+      collection(db, 'place_reviews'),
+      where('rating', 'in', [1, 2, 3, 4, 5]),
+      limit(250)
+    );
+    const snap = await getDocs(q);
+    const reviews: PlaceReviewItem[] = [];
+    snap.forEach((docSnap) => {
+      const d = docSnap.data();
+      reviews.push({
+        id: docSnap.id,
+        placeKey: String(d.placeKey ?? ''),
+        placeName: String(d.placeName ?? ''),
+        authorMcId: String(d.authorMcId ?? ''),
+        authorIdLower: String(d.authorIdLower ?? ''),
+        rating: typeof d.rating === 'number' ? d.rating : 5,
+        comment: String(d.comment ?? ''),
+        createdAtMs: extractTimestampMs(d.createdAt),
+      });
+    });
+    reviews.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    return reviews;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'place_reviews');
+  }
+}
+
 export async function submitPlaceReview(
   user: AuthUser,
   placeKey: string,
@@ -197,6 +328,50 @@ export async function submitPlaceReview(
   rating: number,
   comment: string
 ): Promise<void> {
+  const nowMs = Date.now();
+  const activeCooldown = await getActiveCommentCooldownUntil(user);
+  if (activeCooldown > nowMs) {
+    throw new CommentCooldownError(
+      activeCooldown,
+      `偵測到短時間內濫發訊息，您目前處於冷卻中，請於 ${formatCooldownRemaining(activeCooldown)} 後再留言`
+    );
+  }
+
+  let firestoreRecentCount = 0;
+  try {
+    const recentSnap = await getDocs(
+      query(
+        collection(db, 'place_reviews'),
+        where('authorIdLower', '==', user.mcIdLower),
+        limit(40)
+      )
+    );
+    const cutoff = nowMs - COMMENT_SPAM_WINDOW_MS;
+    recentSnap.forEach((docSnap) => {
+      const ms = extractTimestampMs(docSnap.data().createdAt);
+      if (ms >= cutoff) {
+        firestoreRecentCount += 1;
+      }
+    });
+  } catch {
+    // Fall back to local timestamp window if query fails transiently
+  }
+
+  const localRecentCount = readLocalRecentReviewTimestamps(user.mcIdLower, nowMs).length;
+  const effectiveCount = Math.max(firestoreRecentCount, localRecentCount);
+
+  if (effectiveCount >= COMMENT_SPAM_MAX_IN_WINDOW) {
+    const untilMs = nowMs + COMMENT_SPAM_COOLDOWN_MS;
+    writeLocalCooldownUntil(user.mcIdLower, untilMs);
+    if (user.role === 'user') {
+      await setAccountCommentCooldownUntil(user.mcIdLower, untilMs);
+    }
+    throw new CommentCooldownError(
+      untilMs,
+      `偵測到您在 3 分鐘內留言超過 ${COMMENT_SPAM_MAX_IN_WINDOW} 次（濫發訊息），已冷卻 2 分鐘`
+    );
+  }
+
   const safeRating = Math.max(1, Math.min(5, Math.round(rating)));
   const cleanComment = comment.trim().slice(0, 400);
   const reviewId = generateDocId('rev');
@@ -210,6 +385,7 @@ export async function submitPlaceReview(
       comment: cleanComment,
       createdAt: serverTimestamp(),
     });
+    appendLocalRecentReviewTimestamp(user.mcIdLower, Date.now());
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `place_reviews/${reviewId}`);
   }

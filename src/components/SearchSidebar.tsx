@@ -54,7 +54,7 @@ import {
   RouteStep,
   VehicleId,
 } from '../types/map';
-import { AuthUser } from '../utils/auth';
+import { AuthUser, fetchAccountRoleGroups, UserRoleGroup } from '../utils/auth';
 import {
   deletePlaceNote,
   fetchPlaceNotes,
@@ -66,6 +66,7 @@ import {
 import { findRegionLabelForPoint, parseCoordinateInput } from '../utils/geometry';
 import { findServicesNearRoute, formatRouteAsRoadbook } from '../utils/pathfinding';
 import { PlaceCommunitySection } from './PlaceCommunitySection';
+import { RoleGroupBadge } from './RoleGroupBadge';
 
 export type MobileSheetState = 'collapsed' | 'half' | 'expanded';
 
@@ -282,6 +283,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
   const [reportingNoteId, setReportingNoteId] = useState<string | null>(null);
   const [noteReportReason, setNoteReportReason] = useState('');
   const [noteReportMsg, setNoteReportMsg] = useState<string | null>(null);
+  const [noteRoleGroups, setNoteRoleGroups] = useState<Record<string, UserRoleGroup>>({});
 
   // Along-route service search panel toggle
   const [showNearbyServices, setShowNearbyServices] = useState(false);
@@ -356,8 +358,15 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
     let cancelled = false;
     setNotesLoading(true);
     fetchPlaceNotes(activePlaceKey)
-      .then((list) => {
-        if (!cancelled) setPlaceNotes(list);
+      .then(async (list) => {
+        if (cancelled) return;
+        setPlaceNotes(list);
+        if (list.length > 0) {
+          const groups = await fetchAccountRoleGroups(list.map((n) => n.authorMcId.toLowerCase()));
+          if (!cancelled) setNoteRoleGroups(groups);
+        } else {
+          setNoteRoleGroups({});
+        }
       })
       .catch(() => {
         if (!cancelled) setPlaceNotes([]);
@@ -1502,10 +1511,16 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                         {localizeText(n.note)}
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="truncate font-medium">
-                          — {t('byAuthorPrefix')}
-                          {n.authorMcId}
-                          {t('byAuthorSuffix')}
+                        <span className="inline-flex items-center gap-1 min-w-0 font-medium flex-wrap">
+                          <span className="truncate">
+                            — {t('byAuthorPrefix')}
+                            {n.authorMcId}
+                            {t('byAuthorSuffix')}
+                          </span>
+                          <RoleGroupBadge
+                            roleGroup={noteRoleGroups[n.authorMcId.trim().toLowerCase()]}
+                            compact
+                          />
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
                           <button

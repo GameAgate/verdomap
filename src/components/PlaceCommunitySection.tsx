@@ -9,18 +9,22 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
-import { AuthUser } from '../utils/auth';
+import { AuthUser, fetchAccountRoleGroups, UserRoleGroup } from '../utils/auth';
 import {
+  CommentCooldownError,
   compressImageToDataUrl,
   deletePlacePhoto,
   deletePlaceReview,
   fetchPlaceCommunity,
+  formatCooldownRemaining,
+  getActiveCommentCooldownUntil,
   PlacePhotoItem,
   PlaceReviewItem,
   submitContentReport,
   submitPlaceReview,
   uploadPlacePhoto,
 } from '../utils/community';
+import { RoleGroupBadge } from './RoleGroupBadge';
 
 interface PlaceCommunitySectionProps {
   placeKey: string;
@@ -61,6 +65,9 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
   const [submittingReport, setSubmittingReport] = useState(false);
 
   const [lightboxPhoto, setLightboxPhoto] = useState<PlacePhotoItem | null>(null);
+  const [roleGroupsByLower, setRoleGroupsByLower] = useState<Record<string, UserRoleGroup>>({});
+  const [cooldownUntilMs, setCooldownUntilMs] = useState<number>(0);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -68,6 +75,16 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
       const res = await fetchPlaceCommunity(placeKey);
       setReviews(res.reviews);
       setPhotos(res.photos);
+      const authorIds = [
+        ...res.reviews.map((r) => r.authorIdLower),
+        ...res.photos.map((p) => p.authorIdLower),
+      ];
+      if (authorIds.length > 0) {
+        const groups = await fetchAccountRoleGroups(authorIds);
+        setRoleGroupsByLower(groups);
+      } else {
+        setRoleGroupsByLower({});
+      }
     } catch {
       // Keep quiet if transient read fails
     } finally {
@@ -81,6 +98,40 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
     setReportReason('');
     void loadData();
   }, [loadData, refreshNonce]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentUser) {
+      setCooldownUntilMs(0);
+      return;
+    }
+    getActiveCommentCooldownUntil(currentUser)
+      .then((until) => {
+        if (!cancelled) {
+          setCooldownUntilMs(until);
+          setNowTick(Date.now());
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  const isCoolingDown = cooldownUntilMs > nowTick;
+
+  useEffect(() => {
+    if (cooldownUntilMs <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setNowTick(now);
+      if (now >= cooldownUntilMs) {
+        setCooldownUntilMs(0);
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownUntilMs]);
 
   const avgRating = useMemo(() => {
     if (reviews.length === 0) return null;
@@ -105,6 +156,10 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
       await loadData();
       setFeedback({ type: 'ok', text: '已送出評分與評論' });
     } catch (err) {
+      if (err instanceof CommentCooldownError) {
+        setCooldownUntilMs(err.cooldownUntilMs);
+        setNowTick(Date.now());
+      }
       setFeedback({
         type: 'err',
         text: err instanceof Error ? err.message : '評分送出失敗',
@@ -156,7 +211,7 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
       });
       setReportingTarget(null);
       setReportReason('');
-      setFeedback({ type: 'ok', text: '已收到檢舉，管理員將會進行審核' });
+      setFeedback({ type: 'ok', text: t('reportSent') });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -215,10 +270,15 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
             className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 space-y-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                {t('ratingAsPrefix')}
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 flex-wrap min-w-0">
+                <span>{t('ratingAsPrefix')}</span>
                 <strong className="text-slate-700 dark:text-slate-200">{currentUser.mcId}</strong>
-                {t('ratingAsSuffix')}
+                <RoleGroupBadge
+                  roleGroup={currentUser.roleGroup}
+                  isMapCreator={currentUser.role === 'admin'}
+                  compact
+                />
+                <span>{t('ratingAsSuffix')}</span>
               </span>
               <div className="flex items-center gap-0.5">
                 {[1, 2, 3, 4, 5].map((star) => (
@@ -241,18 +301,29 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
               </div>
             </div>
 
+            {isCoolingDown && (
+              <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                {t('cooldownNoticePrefix')}
+                <span className="font-mono-num font-bold">
+                  {formatCooldownRemaining(cooldownUntilMs, language)}
+                </span>
+                {t('cooldownNoticeSuffix')}
+              </div>
+            )}
+
             <div className="flex items-center gap-1.5">
               <input
                 type="text"
                 value={commentInput}
                 onChange={(e) => setCommentInput(e.target.value)}
                 maxLength={400}
+                disabled={isCoolingDown}
                 placeholder={t('reviewPlaceholder')}
-                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 disabled:opacity-60 focus:outline-none focus:border-blue-500"
               />
               <button
                 type="submit"
-                disabled={submittingReview}
+                disabled={submittingReview || isCoolingDown}
                 className="h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-medium cursor-pointer shrink-0"
               >
                 {submittingReview ? t('submittingBtn') : t('submitRating')}
@@ -357,9 +428,15 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
                   />
                 </button>
                 <div className="px-2 py-1.5 flex items-center justify-between gap-1 text-[11px]">
-                  <span className="text-slate-700 dark:text-slate-200 truncate font-medium">
-                    {photo.authorMcId}
-                  </span>
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className="text-slate-700 dark:text-slate-200 truncate font-medium">
+                      {photo.authorMcId}
+                    </span>
+                    <RoleGroupBadge
+                      roleGroup={roleGroupsByLower[photo.authorIdLower]}
+                      compact
+                    />
+                  </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
@@ -415,11 +492,15 @@ export const PlaceCommunitySection: React.FC<PlaceCommunitySectionProps> = ({
                 className="p-2.5 rounded-lg bg-slate-50/75 dark:bg-slate-800/45 border border-slate-100 dark:border-slate-800 text-xs space-y-1"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                     <MessageSquare className="w-3 h-3 text-slate-400 shrink-0" />
                     <span className="font-medium text-slate-800 dark:text-slate-100 truncate">
                       {rev.authorMcId}
                     </span>
+                    <RoleGroupBadge
+                      roleGroup={roleGroupsByLower[rev.authorIdLower]}
+                      compact
+                    />
                     <span className="font-mono-num text-amber-500 text-[11px] shrink-0">
                       {'★'.repeat(rev.rating)}
                     </span>

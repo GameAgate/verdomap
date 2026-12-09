@@ -23,7 +23,12 @@ import {
   RoutePreference,
   VehicleId,
 } from './types/map';
-import { AuthUser, clearSession, loadSavedSession } from './utils/auth';
+import {
+  AuthUser,
+  clearSession,
+  loadSavedSession,
+  syncCurrentUserProfile,
+} from './utils/auth';
 import { findDistrictForPoint, parseCoordinateInput, projectPointOnSegment } from './utils/geometry';
 import { buildRoadGraph } from './utils/graph';
 import { calculateRoute } from './utils/pathfinding';
@@ -237,6 +242,21 @@ export default function App() {
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [feedbackDefaultLoc, setFeedbackDefaultLoc] = useState('');
   const [communityRefreshNonce, setCommunityRefreshNonce] = useState(0);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.role === 'admin') return;
+    let cancelled = false;
+    syncCurrentUserProfile(currentUser)
+      .then((updated) => {
+        if (!cancelled && updated.roleGroup !== currentUser.roleGroup) {
+          setCurrentUser(updated);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
 
   const [camera, setCamera] = useState<CameraState>({ x: -2060, z: 2880, zoom: 0.75 });
   const cameraRef = useRef<CameraState>(camera);

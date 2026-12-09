@@ -23,6 +23,10 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isValidRoleGroup(val) {
+      return val in ['', 'level1_chief', 'level2_chief', 'server_owner', 'server_admin'];
+    }
+
     function isValidAccountCreate(data, accountId) {
       return data.keys().hasAll(['mcId', 'mcIdLower', 'role', 'createdAt']) &&
         data.keys().hasOnly(['mcId', 'mcIdLower', 'role', 'createdAt']) &&
@@ -30,6 +34,16 @@ service cloud.firestore {
         data.mcIdLower is string && data.mcIdLower == accountId &&
         data.role == 'user' &&
         data.createdAt == request.time;
+    }
+
+    function isValidAccountUpdate(data, accountId) {
+      return data.keys().hasAll(['mcId', 'mcIdLower', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['mcId', 'mcIdLower', 'role', 'createdAt', 'roleGroup', 'commentCooldownUntil']) &&
+        data.mcId is string && data.mcId.size() >= 2 && data.mcId.size() <= 32 &&
+        data.mcIdLower is string && data.mcIdLower == accountId &&
+        data.role == 'user' &&
+        (!('roleGroup' in data) || (data.roleGroup is string && data.roleGroup.size() <= 32 && isValidRoleGroup(data.roleGroup))) &&
+        (!('commentCooldownUntil' in data) || (data.commentCooldownUntil is int && data.commentCooldownUntil >= 0));
     }
 
     function isValidAccountSecret(data, accountId) {
@@ -96,7 +110,13 @@ service cloud.firestore {
       allow create: if isValidLowerId(accountId) &&
         isValidAccountCreate(incoming(), accountId) &&
         existsAfter(/databases/$(database)/documents/account_secrets/$(accountId));
-      allow update: if false;
+      allow update: if isValidLowerId(accountId) &&
+        isValidAccountUpdate(incoming(), accountId) &&
+        incoming().mcId == existing().mcId &&
+        incoming().mcIdLower == existing().mcIdLower &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['roleGroup', 'commentCooldownUntil']);
       allow delete: if isValidLowerId(accountId);
     }
 
@@ -117,7 +137,9 @@ service cloud.firestore {
     // Public place ratings & comments
     match /place_reviews/{reviewId} {
       allow get: if isValidId(reviewId);
-      allow list: if resource.data.placeKey is string && resource.data.placeKey.size() <= 128;
+      allow list: if (resource.data.placeKey is string && resource.data.placeKey.size() <= 128) ||
+        (resource.data.authorIdLower is string && resource.data.authorIdLower.size() <= 48) ||
+        (resource.data.rating is int && resource.data.rating >= 1 && resource.data.rating <= 5);
       allow create: if isValidId(reviewId) && isValidPlaceReview(incoming());
       allow update: if false;
       allow delete: if isValidId(reviewId);

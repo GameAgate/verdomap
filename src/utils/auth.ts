@@ -7,21 +7,54 @@ import {
   query,
   serverTimestamp,
   Timestamp,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 
+export type UserRoleGroup =
+  | ''
+  | 'level1_chief'
+  | 'level2_chief'
+  | 'server_owner'
+  | 'server_admin';
+
+export const USER_ROLE_GROUP_OPTIONS: {
+  value: Exclude<UserRoleGroup, ''>;
+  labelZh: string;
+  labelEn: string;
+}[] = [
+  { value: 'level1_chief', labelZh: '一級行政首長', labelEn: '1st-Tier Chief' },
+  { value: 'level2_chief', labelZh: '二級行政首長', labelEn: '2nd-Tier Chief' },
+  { value: 'server_owner', labelZh: '服主', labelEn: 'Server Owner' },
+  { value: 'server_admin', labelZh: '伺服器管理員', labelEn: 'Server Admin' },
+];
+
+export function normalizeRoleGroup(val: unknown): UserRoleGroup {
+  if (
+    val === 'level1_chief' ||
+    val === 'level2_chief' ||
+    val === 'server_owner' ||
+    val === 'server_admin'
+  ) {
+    return val;
+  }
+  return '';
+}
+
 export interface AuthUser {
   mcId: string;
   mcIdLower: string;
   role: 'user' | 'admin';
+  roleGroup?: UserRoleGroup;
 }
 
 export interface AccountDirectoryItem {
   mcId: string;
   mcIdLower: string;
   role: 'user';
+  roleGroup: UserRoleGroup;
   createdAtMs: number;
 }
 
@@ -89,6 +122,7 @@ export function loadSavedSession(): AuthUser | null {
         mcId: parsed.mcId,
         mcIdLower: parsed.mcIdLower,
         role: parsed.role,
+        roleGroup: normalizeRoleGroup(parsed.roleGroup),
       };
     }
     return null;
@@ -235,9 +269,26 @@ export async function loginMcAccount(mcId: string, pin: string): Promise<AuthUse
     mcId: typeof accountData.mcId === 'string' ? accountData.mcId : trimmedId,
     mcIdLower: lower,
     role: 'user',
+    roleGroup: normalizeRoleGroup(accountData.roleGroup),
   };
   saveSession(user);
   return user;
+}
+
+export async function syncCurrentUserProfile(user: AuthUser): Promise<AuthUser> {
+  if (user.role === 'admin') return user;
+  try {
+    const snap = await getDoc(doc(db, 'accounts', user.mcIdLower));
+    if (!snap.exists()) return user;
+    const data = snap.data();
+    const nextGroup = normalizeRoleGroup(data.roleGroup);
+    if (nextGroup === normalizeRoleGroup(user.roleGroup)) return user;
+    const updated: AuthUser = { ...user, roleGroup: nextGroup };
+    saveSession(updated);
+    return updated;
+  } catch {
+    return user;
+  }
 }
 
 export async function listRegisteredAccounts(): Promise<AccountDirectoryItem[]> {
@@ -251,10 +302,13 @@ export async function listRegisteredAccounts(): Promise<AccountDirectoryItem[]> 
       const createdAtMs =
         ts instanceof Timestamp ? ts.toMillis() : typeof ts === 'number' ? ts : 0;
       if (typeof d.mcId === 'string' && typeof d.mcIdLower === 'string') {
+        const rg = normalizeRoleGroup(d.roleGroup);
+        roleGroupCache.set(d.mcIdLower, rg);
         list.push({
           mcId: d.mcId,
           mcIdLower: d.mcIdLower,
           role: 'user',
+          roleGroup: rg,
           createdAtMs,
         });
       }
@@ -268,12 +322,111 @@ export async function listRegisteredAccounts(): Promise<AccountDirectoryItem[]> 
 
 export async function adminCreateAccount(mcId: string, pin: string): Promise<AccountDirectoryItem> {
   const created = await createUserAccountInternal(mcId, pin);
+  roleGroupCache.set(created.mcIdLower, '');
   return {
     mcId: created.mcId,
     mcIdLower: created.mcIdLower,
     role: 'user',
+    roleGroup: '',
     createdAtMs: Date.now(),
   };
+}
+
+const roleGroupCache = new Map<string, UserRoleGroup>();
+
+export function invalidateRoleGroupCache(mcIdLower?: string): void {
+  if (mcIdLower) {
+    roleGroupCache.delete(mcIdLower.trim().toLowerCase());
+  } else {
+    roleGroupCache.clear();
+  }
+}
+
+export async function fetchAccountRoleGroups(
+  mcIdLowers: string[]
+): Promise<Record<string, UserRoleGroup>> {
+  const unique = Array.from(
+    new Set(
+      mcIdLowers
+        .map((id) => id.trim().toLowerCase())
+        .filter((id) => /^[a-z0-9_-]{2,48}$/.test(id))
+    )
+  );
+  const result: Record<string, UserRoleGroup> = {};
+  const missing: string[] = [];
+
+  for (const id of unique) {
+    if (roleGroupCache.has(id)) {
+      result[id] = roleGroupCache.get(id) ?? '';
+    } else {
+      missing.push(id);
+    }
+  }
+
+  if (missing.length > 0) {
+    await Promise.all(
+      missing.map(async (id) => {
+        try {
+          const snap = await getDoc(doc(db, 'accounts', id));
+          const rg = snap.exists() ? normalizeRoleGroup(snap.data().roleGroup) : '';
+          roleGroupCache.set(id, rg);
+          result[id] = rg;
+        } catch {
+          result[id] = '';
+        }
+      })
+    );
+  }
+
+  return result;
+}
+
+export async function adminUpdateAccountRoleGroup(
+  mcIdLower: string,
+  roleGroup: UserRoleGroup
+): Promise<void> {
+  const normalized = mcIdLower.trim().toLowerCase();
+  if (!normalized || (await isReservedIdentifier(normalized))) {
+    throw new Error('無法修改此帳號身份組');
+  }
+  const safeGroup = normalizeRoleGroup(roleGroup);
+  try {
+    await updateDoc(doc(db, 'accounts', normalized), {
+      roleGroup: safeGroup,
+    });
+    roleGroupCache.set(normalized, safeGroup);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `accounts/${normalized}`);
+  }
+}
+
+export async function getAccountCommentCooldownUntil(mcIdLower: string): Promise<number> {
+  const normalized = mcIdLower.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{2,48}$/.test(normalized)) return 0;
+  try {
+    const snap = await getDoc(doc(db, 'accounts', normalized));
+    if (!snap.exists()) return 0;
+    const raw = snap.data().commentCooldownUntil;
+    return typeof raw === 'number' && Number.isFinite(raw) ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function setAccountCommentCooldownUntil(
+  mcIdLower: string,
+  untilMs: number
+): Promise<void> {
+  const normalized = mcIdLower.trim().toLowerCase();
+  if (!/^[a-z0-9_-]{2,48}$/.test(normalized)) return;
+  if (await isReservedIdentifier(normalized)) return;
+  try {
+    await updateDoc(doc(db, 'accounts', normalized), {
+      commentCooldownUntil: Math.max(0, Math.round(untilMs)),
+    });
+  } catch {
+    // Ignore if account doesn't exist or transient write issue; localStorage still enforces cooldown
+  }
 }
 
 export async function adminDeleteAccount(mcIdLower: string): Promise<void> {
@@ -286,6 +439,7 @@ export async function adminDeleteAccount(mcIdLower: string): Promise<void> {
     batch.delete(doc(db, 'accounts', normalized));
     batch.delete(doc(db, 'account_secrets', normalized));
     await batch.commit();
+    roleGroupCache.delete(normalized);
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `accounts/${normalized}`);
   }

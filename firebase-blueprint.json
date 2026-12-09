@@ -23,6 +23,15 @@
           "enum": ["user"],
           "description": "Account role"
         },
+        "roleGroup": {
+          "type": "string",
+          "enum": ["", "level1_chief", "level2_chief", "server_owner", "server_admin"],
+          "description": "Optional display identity group assigned by the map creator"
+        },
+        "commentCooldownUntil": {
+          "type": "integer",
+          "description": "Optional epoch milliseconds timestamp until which comment posting is rate-limited"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
