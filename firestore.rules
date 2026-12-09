@@ -66,10 +66,20 @@ service cloud.firestore {
         data.createdAt == request.time;
     }
 
+    function isValidPlaceNote(data) {
+      return data.keys().hasAll(['placeKey', 'placeName', 'authorMcId', 'note', 'createdAt']) &&
+        data.keys().hasOnly(['placeKey', 'placeName', 'authorMcId', 'note', 'createdAt']) &&
+        data.placeKey is string && data.placeKey.size() >= 1 && data.placeKey.size() <= 128 &&
+        data.placeName is string && data.placeName.size() >= 1 && data.placeName.size() <= 120 &&
+        data.authorMcId is string && data.authorMcId.size() >= 2 && data.authorMcId.size() <= 32 &&
+        data.note is string && data.note.size() >= 1 && data.note.size() <= 300 &&
+        data.createdAt == request.time;
+    }
+
     function isValidContentReport(data) {
       return data.keys().hasAll(['targetType', 'targetId', 'placeKey', 'placeName', 'reason', 'reporterMcId', 'status', 'createdAt']) &&
         data.keys().hasOnly(['targetType', 'targetId', 'placeKey', 'placeName', 'reason', 'reporterMcId', 'status', 'createdAt']) &&
-        data.targetType in ['review', 'photo'] &&
+        data.targetType in ['review', 'photo', 'note'] &&
         isValidId(data.targetId) &&
         data.placeKey is string && data.placeKey.size() >= 1 && data.placeKey.size() <= 128 &&
         data.placeName is string && data.placeName.size() >= 1 && data.placeName.size() <= 120 &&
@@ -122,10 +132,19 @@ service cloud.firestore {
       allow delete: if isValidId(photoId);
     }
 
+    // Public place community descriptions/notes
+    match /place_notes/{noteId} {
+      allow get: if isValidId(noteId);
+      allow list: if resource.data.placeKey is string && resource.data.placeKey.size() <= 128;
+      allow create: if isValidId(noteId) && isValidPlaceNote(incoming());
+      allow update: if false;
+      allow delete: if isValidId(noteId);
+    }
+
     // Moderation reports
     match /content_reports/{reportId} {
       allow get: if isValidId(reportId);
-      allow list: if resource.data.targetType in ['review', 'photo'];
+      allow list: if resource.data.targetType in ['review', 'photo', 'note'];
       allow create: if isValidId(reportId) &&
         isValidContentReport(incoming()) &&
         incoming().status == 'open' &&

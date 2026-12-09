@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface ChangelogSection {
   heading: string;
@@ -14,6 +15,43 @@ interface ChangelogEntry {
 }
 
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: 'V1.1b',
+    date: '26/12/9',
+    sections: [
+      {
+        heading: '1. 功能與介面升級',
+        items: [
+          '主頁面副標題調整為「高管處版權所有」，並新增「如何使用」圖文教學指南，快速掌握搜尋、載具、路牌與社群功能。',
+          '優化高速公路路線配色為更柔和協調的鈷藍色，避免與海洋水域及導航藍線視覺混雜。',
+          '開放所有玩家於地點「導航」分頁自由新增地點補充說明，並自動標註撰寫者名稱。',
+          '新增多語系切換功能（繁體中文預設／簡體中文／English），可於系統設定即時切換。',
+        ],
+      },
+    ],
+  },
+  {
+    version: 'V1.1a',
+    date: '26/12/8',
+    sections: [
+      {
+        heading: '1. 介面與品牌升級',
+        items: [
+          '正式更名為「維爾多導航」，並全面優化主頁面視覺排版與快速入口體驗。',
+          '簡化地點操作列，保留座標與 /tp 指令複製、書籤收藏並精簡為純圖標按鈕。',
+          '地點詳細資訊卡分拆為「導航」、「評論」、「照片」三個獨立分頁，並支援評論列表順暢上下滑動。',
+          '地點選擇卡片不再顯示所在縣市，載具選擇欄簡化為直覺純圖標切換列。',
+        ],
+      },
+      {
+        heading: '2. 地圖效能與導航修正',
+        items: [
+          '縮小至大尺度檢視時改以省資源的灰色向量面積標示各市區聚落，取消模糊點陣運算並清晰保留國道與縣道。',
+          '修正設定起點後誤觸自動填入終點的問題，讓路線規劃更可控。',
+        ],
+      },
+    ],
+  },
   {
     version: 'V1.1',
     date: '26/12/8',
@@ -129,6 +167,8 @@ interface ChangelogModalProps {
 }
 
 export const ChangelogModal: React.FC<ChangelogModalProps> = ({ open, onClose }) => {
+  const { localizeText, t } = useI18n();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -157,13 +197,13 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ open, onClose })
             id="changelog-modal-title"
             className="text-base font-semibold text-slate-900 dark:text-slate-100"
           >
-            更新日誌
+            {t('changelog')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            aria-label="關閉更新日誌"
+            aria-label={t('changelog')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -186,13 +226,13 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ open, onClose })
                   {entry.sections.map((sec) => (
                     <div key={sec.heading}>
                       <h4 className="text-xs font-semibold text-blue-700 dark:text-blue-400 mb-1.5">
-                        {sec.heading}
+                        {localizeText(sec.heading)}
                       </h4>
                       <ul className="space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                         {sec.items.map((line) => (
                           <li key={line} className="flex items-start gap-2">
                             <span className="text-slate-400 dark:text-slate-500 select-none">•</span>
-                            <span>{line}</span>
+                            <span>{localizeText(line)}</span>
                           </li>
                         ))}
                       </ul>
@@ -206,7 +246,7 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({ open, onClose })
                   {entry.items.map((line) => (
                     <li key={line} className="flex items-start gap-2">
                       <span className="text-slate-400 dark:text-slate-500 select-none">•</span>
-                      <span>{line}</span>
+                      <span>{localizeText(line)}</span>
                     </li>
                   ))}
                 </ul>

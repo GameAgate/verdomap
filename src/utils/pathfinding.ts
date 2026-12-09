@@ -1395,7 +1395,7 @@ export function formatRouteAsRoadbook(route: RouteResult): string {
     route.waypoints && route.waypoints.length > 0
       ? ` → ${route.waypoints.map((w) => w.label).join(' → ')}`
       : '';
-  lines.push(`【維爾多地圖 行程路書】`);
+  lines.push(`【維爾多導航 行程路書】`);
   lines.push(`路線：${route.origin.label}${stopsPart} → ${route.destination.label}`);
   lines.push(`總距離：約 ${Math.round(route.totalDistance)} 格 ｜ 預估耗時：${durStr}`);
 

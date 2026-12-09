@@ -1,5 +1,5 @@
 {
-  "name": "維爾多伺服器互動地圖與導航",
+  "name": "維爾多導航",
   "description": "Minecraft 伺服器互動式地圖與路徑導航系統，支援行政區、道路分級、建築搜尋與 A* 智慧路線規劃。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

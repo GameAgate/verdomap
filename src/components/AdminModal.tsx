@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
 import {
   AccountDirectoryItem,
   adminCreateAccount,
@@ -18,6 +19,7 @@ import {
 } from '../utils/auth';
 import {
   ContentReportItem,
+  deletePlaceNote,
   deletePlacePhoto,
   deletePlaceReview,
   fetchContentReports,
@@ -45,6 +47,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   onClose,
   onCommunityChanged,
 }) => {
+  const { language, localizeText, t } = useI18n();
   const [tab, setTab] = useState<'accounts' | 'reports'>('accounts');
   const [accounts, setAccounts] = useState<AccountDirectoryItem[]>([]);
   const [reports, setReports] = useState<ReportWithPreview[]>([]);
@@ -155,6 +158,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     try {
       if (rep.targetType === 'photo') {
         await deletePlacePhoto(rep.targetId);
+      } else if (rep.targetType === 'note') {
+        await deletePlaceNote(rep.targetId);
       } else {
         await deletePlaceReview(rep.targetId);
       }
@@ -213,14 +218,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               id="admin-modal-title"
               className="text-base font-semibold text-slate-900 dark:text-slate-100"
             >
-              管理員後台
+              {t('adminPanel')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            aria-label="關閉管理後台"
+            aria-label={t('adminPanel')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -238,7 +243,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>帳號管理</span>
+              <span>{t('adminTabAccounts')}</span>
             </button>
             <button
               type="button"
@@ -250,7 +255,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               }`}
             >
               <Flag className="w-3.5 h-3.5" />
-              <span>檢舉審核</span>
+              <span>{t('adminTabReports')}</span>
             </button>
           </div>
 
@@ -274,7 +279,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
               >
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
                   <UserPlus className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>新增玩家帳號（無法查看既有密碼）</span>
+                  <span>{t('adminAddAccountTitle')}</span>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
@@ -290,7 +295,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     maxLength={3}
                     value={newPin}
                     onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                    placeholder="3 位數密碼"
+                    placeholder={t('authPinPlaceholder')}
                     className="w-full sm:w-28 h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono-num text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
                   />
                   <button
@@ -298,16 +303,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     disabled={creating}
                     className="h-9 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shrink-0"
                   >
-                    {creating ? '新增中' : '新增'}
+                    {creating ? t('submittingBtn') : t('adminCreateBtn')}
                   </button>
                 </div>
               </form>
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
                 {loading ? (
-                  <div className="p-5 text-center text-xs text-slate-500">載入帳號清單中...</div>
+                  <div className="p-5 text-center text-xs text-slate-500">{t('loadingText')}</div>
                 ) : accounts.length === 0 ? (
-                  <div className="p-5 text-center text-xs text-slate-500">尚無已註冊的玩家帳號</div>
+                  <div className="p-5 text-center text-xs text-slate-500">
+                    {language === 'en' ? 'No registered player accounts' : localizeText('尚無已註冊的玩家帳號')}
+                  </div>
                 ) : (
                   accounts.map((acc) => (
                     <div
@@ -319,10 +326,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           {acc.mcId}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          註冊時間：
                           {acc.createdAtMs
-                            ? new Date(acc.createdAtMs).toLocaleDateString('zh-TW')
-                            : '剛剛'}
+                            ? new Date(acc.createdAtMs).toLocaleDateString(
+                                language === 'en' ? 'en-US' : language === 'zh-CN' ? 'zh-CN' : 'zh-TW'
+                              )
+                            : language === 'en'
+                            ? 'Just now'
+                            : localizeText('剛剛')}
                         </div>
                       </div>
                       <button
@@ -331,7 +341,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         className="min-h-[34px] px-2.5 rounded-lg border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>刪除</span>
+                        <span>{t('adminDeleteBtn')}</span>
                       </button>
                     </div>
                   ))
@@ -341,85 +351,103 @@ export const AdminModal: React.FC<AdminModalProps> = ({
           ) : (
             <div className="space-y-3">
               {loading ? (
-                <div className="p-5 text-center text-xs text-slate-500">載入檢舉紀錄中...</div>
+                <div className="p-5 text-center text-xs text-slate-500">{t('loadingText')}</div>
               ) : reports.length === 0 ? (
-                <div className="p-5 text-center text-xs text-slate-500">目前沒有任何檢舉案件</div>
+                <div className="p-5 text-center text-xs text-slate-500">
+                  {language === 'en' ? 'No moderation reports' : localizeText('目前沒有任何檢舉案件')}
+                </div>
               ) : (
-                reports.map((rep) => (
-                  <div
-                    key={rep.id}
-                    className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
-                        {rep.targetType === 'photo' ? (
-                          <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
-                        ) : (
-                          <MessageSquare className="w-3.5 h-3.5 text-amber-600" />
-                        )}
-                        {rep.targetType === 'photo' ? '照片檢舉' : '評論檢舉'} · {rep.placeName}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                          rep.status === 'open'
-                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                        }`}
-                      >
-                        {rep.status === 'open' ? '待處理' : '已處理'}
-                      </span>
-                    </div>
+                reports.map((rep) => {
+                  const targetLabel =
+                    rep.targetType === 'photo'
+                      ? language === 'en'
+                        ? 'Photo'
+                        : localizeText('照片')
+                      : rep.targetType === 'note'
+                      ? language === 'en'
+                        ? 'Note'
+                        : localizeText('說明')
+                      : language === 'en'
+                      ? 'Review'
+                      : localizeText('評論');
+                  return (
+                    <div
+                      key={rep.id}
+                      className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-100">
+                          {rep.targetType === 'photo' ? (
+                            <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
+                          ) : (
+                            <MessageSquare className="w-3.5 h-3.5 text-amber-600" />
+                          )}
+                          {targetLabel} · {rep.placeName}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            rep.status === 'open'
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                              : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                          }`}
+                        >
+                          {rep.status === 'open' ? t('adminStatusPending') : t('adminStatusResolved')}
+                        </span>
+                      </div>
 
-                    <div className="text-xs text-slate-700 dark:text-slate-300">
-                      檢舉原因：{rep.reason}（檢舉人：{rep.reporterMcId}）
-                    </div>
+                      <div className="text-xs text-slate-700 dark:text-slate-300">
+                        {rep.reason} ({rep.reporterMcId})
+                      </div>
 
-                    {rep.preview?.exists ? (
-                      <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs">
-                        <div className="text-slate-500 dark:text-slate-400">
-                          原作者：{rep.preview.authorMcId}
-                        </div>
-                        {rep.preview.text && (
-                          <div className="text-slate-800 dark:text-slate-200 break-words">
-                            {rep.preview.text}
+                      {rep.preview?.exists ? (
+                        <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs">
+                          <div className="text-slate-500 dark:text-slate-400">
+                            {rep.preview.authorMcId}
                           </div>
+                          {rep.preview.text && (
+                            <div className="text-slate-800 dark:text-slate-200 break-words">
+                              {rep.preview.text}
+                            </div>
+                          )}
+                          {rep.preview.imageDataUrl && (
+                            <img
+                              src={rep.preview.imageDataUrl}
+                              alt="Reported attachment"
+                              className="w-full max-h-40 object-contain rounded-lg bg-slate-100 dark:bg-slate-800"
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-slate-400">{t('adminTargetRemoved')}</div>
+                      )}
+
+                      <div className="flex items-center gap-2 pt-1">
+                        {rep.preview?.exists && (
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteReportedTarget(rep)}
+                            className="min-h-[34px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>
+                              {t('adminDeleteBtn')} {targetLabel}
+                            </span>
+                          </button>
                         )}
-                        {rep.preview.imageDataUrl && (
-                          <img
-                            src={rep.preview.imageDataUrl}
-                            alt="被檢舉圖片"
-                            className="w-full max-h-40 object-contain rounded-lg bg-slate-100 dark:bg-slate-800"
-                          />
+                        {rep.status === 'open' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleResolveOnly(rep)}
+                            className="min-h-[34px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>{t('adminMarkResolved')}</span>
+                          </button>
                         )}
                       </div>
-                    ) : (
-                      <div className="text-[11px] text-slate-400">目標內容已被移除</div>
-                    )}
-
-                    <div className="flex items-center gap-2 pt-1">
-                      {rep.preview?.exists && (
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteReportedTarget(rep)}
-                          className="min-h-[34px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>刪除此{rep.targetType === 'photo' ? '照片' : '評論'}</span>
-                        </button>
-                      )}
-                      {rep.status === 'open' && (
-                        <button
-                          type="button"
-                          onClick={() => void handleResolveOnly(rep)}
-                          className="min-h-[34px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center gap-1 cursor-pointer"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>標記已處理</span>
-                        </button>
-                      )}
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           )}

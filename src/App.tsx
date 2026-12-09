@@ -9,6 +9,8 @@ import { MobileSheetState, SearchSidebar } from './components/SearchSidebar';
 import { AppSettings } from './components/SettingsModal';
 import { SimulationHud } from './components/SimulationHud';
 import { createDefaultLayerVisibility } from './constants/mapStyles';
+import { LanguageProvider } from './i18n/LanguageContext';
+import { toZhCn, TRANSLATIONS } from './i18n/translations';
 import {
   BookmarkPlace,
   CameraState,
@@ -30,6 +32,7 @@ import { buildSimulationTrack, evaluateSimulationAt } from './utils/simulation';
 
 const DEFAULT_MAP_URL = './assets/aistudio/______test_______21__f139da1f.json';
 const BOOKMARKS_STORAGE_KEY = 'verdomap_bookmarks_v1';
+const SETTINGS_STORAGE_KEY = 'verdomap_settings_v1';
 const VALID_VEHICLES: ReadonlySet<VehicleId> = new Set([
   'pedestrian',
   'ice_boat',
@@ -38,6 +41,70 @@ const VALID_VEHICLES: ReadonlySet<VehicleId> = new Set([
   'boat',
   'shiwa_fly',
 ]);
+
+const DEFAULT_SETTINGS: AppSettings = {
+  isDark: false,
+  language: 'zh-TW',
+  showHighwayExitSign: true,
+  showIntersectionSign: false,
+  headingMode: 'north_up',
+  autoHideUnderground: false,
+  showRemainingDistance: true,
+  showDriveTransitionAlert: true,
+  hideLabelsOnZoomOut: true,
+  enableWaypoints: true,
+};
+
+function loadSettingsFromStorage(): AppSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return DEFAULT_SETTINGS;
+    const lang =
+      parsed.language === 'zh-CN' || parsed.language === 'en' || parsed.language === 'zh-TW'
+        ? parsed.language
+        : 'zh-TW';
+    return {
+      isDark: typeof parsed.isDark === 'boolean' ? parsed.isDark : DEFAULT_SETTINGS.isDark,
+      language: lang,
+      showHighwayExitSign:
+        typeof parsed.showHighwayExitSign === 'boolean'
+          ? parsed.showHighwayExitSign
+          : DEFAULT_SETTINGS.showHighwayExitSign,
+      showIntersectionSign:
+        typeof parsed.showIntersectionSign === 'boolean'
+          ? parsed.showIntersectionSign
+          : DEFAULT_SETTINGS.showIntersectionSign,
+      headingMode:
+        parsed.headingMode === 'follow_heading' || parsed.headingMode === 'north_up'
+          ? parsed.headingMode
+          : DEFAULT_SETTINGS.headingMode,
+      autoHideUnderground:
+        typeof parsed.autoHideUnderground === 'boolean'
+          ? parsed.autoHideUnderground
+          : DEFAULT_SETTINGS.autoHideUnderground,
+      showRemainingDistance:
+        typeof parsed.showRemainingDistance === 'boolean'
+          ? parsed.showRemainingDistance
+          : DEFAULT_SETTINGS.showRemainingDistance,
+      showDriveTransitionAlert:
+        typeof parsed.showDriveTransitionAlert === 'boolean'
+          ? parsed.showDriveTransitionAlert
+          : DEFAULT_SETTINGS.showDriveTransitionAlert,
+      hideLabelsOnZoomOut:
+        typeof parsed.hideLabelsOnZoomOut === 'boolean'
+          ? parsed.hideLabelsOnZoomOut
+          : DEFAULT_SETTINGS.hideLabelsOnZoomOut,
+      enableWaypoints:
+        typeof parsed.enableWaypoints === 'boolean'
+          ? parsed.enableWaypoints
+          : DEFAULT_SETTINGS.enableWaypoints,
+    };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
 
 function lerpAngle(a: number, b: number, t: number): number {
   let diff = b - a;
@@ -151,18 +218,11 @@ export default function App() {
   } | null>(null);
 
   const [view, setView] = useState<'home' | 'map'>('home');
-  const [settings, setSettings] = useState<AppSettings>({
-    isDark: false,
-    showHighwayExitSign: true,
-    showIntersectionSign: false,
-    headingMode: 'north_up',
-    autoHideUnderground: false,
-    showRemainingDistance: true,
-    showDriveTransitionAlert: true,
-    hideLabelsOnZoomOut: true,
-    enableWaypoints: true,
-  });
+  const [settings, setSettings] = useState<AppSettings>(loadSettingsFromStorage);
   const isDark = settings.isDark;
+  const strings = TRANSLATIONS[settings.language];
+  const langRef = useRef(settings.language);
+  langRef.current = settings.language;
   const [layers, setLayers] = useState<LayerVisibility>(createDefaultLayerVisibility);
 
   // Account, Admin & Feedback state
@@ -200,7 +260,7 @@ export default function App() {
   const [cursorCoord, setCursorCoord] = useState<Point2D | null>(null);
 
   // Underground manual tracking
-  const [trackedPosition, setTrackedPosition] = useState<Point2D | null>(null);
+  const [trackedPosition] = useState<Point2D | null>(null);
 
   // Simulated navigation state
   const [isSimulating, setIsSimulating] = useState(false);
@@ -222,12 +282,28 @@ export default function App() {
   const rotAnimFrameRef = useRef<number | null>(null);
   const urlInitDoneRef = useRef(false);
 
-  // Sync dark mode class on <html>
+  // Sync dark mode class, html lang & document title
   useEffect(() => {
     const root = document.documentElement;
     if (isDark) root.classList.add('dark');
     else root.classList.remove('dark');
   }, [isDark]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.lang =
+      settings.language === 'en'
+        ? 'en'
+        : settings.language === 'zh-CN'
+        ? 'zh-Hans'
+        : 'zh-Hant';
+    document.title = TRANSLATIONS[settings.language].appName;
+    try {
+      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [settings]);
 
   // Persist private bookmarks to localStorage
   useEffect(() => {
@@ -377,11 +453,17 @@ export default function App() {
         }
 
         if (showToast) {
-          setImportMessage({ type: 'success', text: '已恢復預設地圖資料' });
+          const msg =
+            langRef.current === 'en'
+              ? 'Default map restored'
+              : langRef.current === 'zh-CN'
+              ? '已恢复默认地图数据'
+              : '已恢復預設地圖資料';
+          setImportMessage({ type: 'success', text: msg });
           setTimeout(() => setImportMessage(null), 2500);
         }
       } catch (err) {
-        setLoadError(err instanceof Error ? err.message : '無法載入地圖資料');
+        setLoadError(err instanceof Error ? err.message : 'Failed to load map data');
       }
     },
     [computeBoundsCamera]
@@ -756,7 +838,13 @@ export default function App() {
       createdAt: Date.now(),
     };
     setBookmarks((prev) => [newItem, ...prev]);
-    setImportMessage({ type: 'success', text: `已儲存私人書籤「${cleanLabel}」` });
+    const bmMsg =
+      langRef.current === 'en'
+        ? `Saved bookmark "${cleanLabel}"`
+        : langRef.current === 'zh-CN'
+        ? toZhCn(`已儲存私人書籤「${cleanLabel}」`)
+        : `已儲存私人書籤「${cleanLabel}」`;
+    setImportMessage({ type: 'success', text: bmMsg });
     setTimeout(() => setImportMessage(null), 2400);
   }, []);
 
@@ -843,9 +931,16 @@ export default function App() {
       setDestination(null);
       const graph = buildRoadGraph(newData);
       animateCameraTo(computeBoundsCamera(graph.bounds), 450);
+      const mapTitle = newData.metadata.mapName || 'Custom Map';
+      const importOkMsg =
+        langRef.current === 'en'
+          ? `Imported "${mapTitle}"`
+          : langRef.current === 'zh-CN'
+          ? toZhCn(`已匯入「${mapTitle}」`)
+          : `已匯入「${mapTitle}」`;
       setImportMessage({
         type: 'success',
-        text: `已匯入「${newData.metadata.mapName || '自訂地圖'}」`,
+        text: importOkMsg,
       });
       setTimeout(() => setImportMessage(null), 2800);
     },
@@ -880,16 +975,6 @@ export default function App() {
     setPickMode(null);
   }, []);
 
-  const handleSetTrackedPosition = useCallback(
-    (pt: Point2D | null) => {
-      setTrackedPosition(pt);
-      if (pt) {
-        focusPoint(pt, Math.max(cameraRef.current.zoom, 1.35));
-      }
-    },
-    [focusPoint]
-  );
-
   const handleShareRouteUrl = useCallback(async (): Promise<boolean> => {
     syncUrlWithState();
     const shareUrl = window.location.href;
@@ -911,7 +996,7 @@ export default function App() {
       }
     }
     if (copied) {
-      setImportMessage({ type: 'success', text: '已複製路線分享網址' });
+      setImportMessage({ type: 'success', text: TRANSLATIONS[langRef.current].copiedLink });
       setTimeout(() => setImportMessage(null), 2400);
     }
     return copied;
@@ -924,7 +1009,7 @@ export default function App() {
 
   if (view === 'home') {
     return (
-      <>
+      <LanguageProvider language={settings.language}>
         <HomePage
           settings={settings}
           onChangeSettings={setSettings}
@@ -961,37 +1046,49 @@ export default function App() {
           defaultLocation={feedbackDefaultLoc}
           defaultMcId={currentUser?.mcId || ''}
         />
-      </>
+      </LanguageProvider>
     );
   }
 
   if (loadError) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-slate-100 dark:bg-slate-950 p-6">
-        <div className="max-w-md w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 text-center shadow-lg">
-          <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            地圖資料載入失敗
-          </h1>
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{loadError}</p>
-          <button
-            type="button"
-            onClick={() => loadDefaultMap(false)}
-            className="mt-4 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium cursor-pointer"
-          >
-            重試載入
-          </button>
+      <LanguageProvider language={settings.language}>
+        <div className="h-screen w-screen flex items-center justify-center bg-slate-100 dark:bg-slate-950 p-6">
+          <div className="max-w-md w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 text-center shadow-lg">
+            <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+              {settings.language === 'en'
+                ? 'Failed to load map data'
+                : settings.language === 'zh-CN'
+                ? '地图数据载入失败'
+                : '地圖資料載入失敗'}
+            </h1>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => loadDefaultMap(false)}
+              className="mt-4 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium cursor-pointer"
+            >
+              {settings.language === 'en'
+                ? 'Retry'
+                : settings.language === 'zh-CN'
+                ? '重试载入'
+                : '重試載入'}
+            </button>
+          </div>
         </div>
-      </div>
+      </LanguageProvider>
     );
   }
 
   if (!mapData || !roadGraph) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-slate-100 dark:bg-slate-950">
-        <div className="text-sm text-slate-600 dark:text-slate-300 font-medium">
-          正在建構道路圖與地圖圖層...
+      <LanguageProvider language={settings.language}>
+        <div className="h-screen w-screen flex items-center justify-center bg-slate-100 dark:bg-slate-950">
+          <div className="text-sm text-slate-600 dark:text-slate-300 font-medium">
+            {strings.loadingText}
+          </div>
         </div>
-      </div>
+      </LanguageProvider>
     );
   }
 
@@ -1003,7 +1100,8 @@ export default function App() {
     mode === 'directions';
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden touch-none select-none bg-slate-100 dark:bg-slate-950">
+    <LanguageProvider language={settings.language}>
+      <main className="relative h-dvh w-screen overflow-hidden select-none bg-slate-100 dark:bg-slate-950">
       <MapCanvas
         mapData={mapData}
         camera={camera}
@@ -1075,42 +1173,6 @@ export default function App() {
           if (nextMode === 'directions') {
             setMobileSheetState('half');
           }
-          if (
-            nextMode === 'directions' &&
-            !destination &&
-            (selectedBuilding || selectedCoord || selectedBookmark)
-          ) {
-            if (selectedBuilding) {
-              setDestination({
-                kind: 'building',
-                label: selectedBuilding.name,
-                x: selectedBuilding.x,
-                z: selectedBuilding.z,
-                buildingId: selectedBuilding.id,
-                building: selectedBuilding,
-                districtName:
-                  findDistrictForPoint(selectedBuilding, mapData.districts) ?? undefined,
-              });
-            } else if (selectedBookmark) {
-              setDestination({
-                kind: 'coord',
-                label: selectedBookmark.label,
-                x: selectedBookmark.x,
-                z: selectedBookmark.z,
-                districtName:
-                  findDistrictForPoint(selectedBookmark, mapData.districts) ?? undefined,
-              });
-            } else if (selectedCoord) {
-              setDestination({
-                kind: 'coord',
-                label: '地圖選取位置',
-                x: selectedCoord.x,
-                z: selectedCoord.z,
-                districtName:
-                  findDistrictForPoint(selectedCoord, mapData.districts) ?? undefined,
-              });
-            }
-          }
         }}
         selectedBuilding={selectedBuilding}
         selectedCoord={selectedCoord}
@@ -1129,7 +1191,6 @@ export default function App() {
         bookmarks={bookmarks}
         onAddBookmark={handleAddBookmark}
         onDeleteBookmark={handleDeleteBookmark}
-        onSetTrackedPosition={handleSetTrackedPosition}
         origin={origin}
         waypoints={waypoints}
         destination={destination}
@@ -1241,13 +1302,13 @@ export default function App() {
             sidebarCollapsed ? 'left-4' : 'left-[412px]'
           }`}
         >
-          <span className="text-slate-500 dark:text-slate-400 font-medium">MC 座標</span>
+          <span className="text-slate-500 dark:text-slate-400 font-medium">{strings.mcCoords}</span>
           <span className="font-mono-num font-semibold text-slate-900 dark:text-slate-100">
             ({Math.round(cursorCoord.x)}, {Math.round(cursorCoord.z)})
           </span>
           {isUndergroundView && (
             <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200 text-[10px] font-semibold">
-              地下道透視中
+              {strings.undergroundActive}
             </span>
           )}
         </div>
@@ -1333,6 +1394,7 @@ export default function App() {
         defaultLocation={feedbackDefaultLoc}
         defaultMcId={currentUser?.mcId || ''}
       />
-    </main>
+      </main>
+    </LanguageProvider>
   );
 }

@@ -214,6 +214,146 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     return mapData.nodes.filter((n) => Boolean(n.driveTransition));
   }, [mapData.nodes]);
 
+  // Lightweight grey vector urban polygons for macro zoom-out (replaces heavy blur & red dot scatter)
+  const urbanZonePolygons = useMemo(() => {
+    const CELL = 165;
+    const cells = new Map<string, Point2D[]>();
+    const pushPoint = (x: number, z: number) => {
+      const cx = Math.floor(x / CELL);
+      const cz = Math.floor(z / CELL);
+      const key = `${cx},${cz}`;
+      let list = cells.get(key);
+      if (!list) {
+        list = [];
+        cells.set(key, list);
+      }
+      list.push({ x, z });
+    };
+
+    for (const b of mapData.buildings) {
+      pushPoint(b.x, b.z);
+      if (b.shape === 'rect' && b.width && b.depth && (b.width > 40 || b.depth > 40)) {
+        const hw = b.width / 2;
+        const hd = b.depth / 2;
+        pushPoint(b.x - hw, b.z - hd);
+        pushPoint(b.x + hw, b.z - hd);
+        pushPoint(b.x + hw, b.z + hd);
+        pushPoint(b.x - hw, b.z + hd);
+      }
+    }
+
+    for (const edge of mapData.edges) {
+      if ((edge.elevation ?? 0) < 0) continue;
+      if (edge.roadClass === 'highway') continue;
+      const a = nodeById.get(edge.fromNodeId);
+      const b = nodeById.get(edge.toNodeId);
+      if (!a || !b) continue;
+      pushPoint((a.x + b.x) * 0.5, (a.z + b.z) * 0.5);
+    }
+
+    const visited = new Set<string>();
+    const polygons: Point2D[][] = [];
+
+    const convexHull = (pts: Point2D[]): Point2D[] => {
+      const sorted = pts
+        .slice()
+        .sort((p, q) => (p.x !== q.x ? p.x - q.x : p.z - q.z));
+      if (sorted.length <= 2) return sorted;
+      const cross = (o: Point2D, a: Point2D, b: Point2D) =>
+        (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+      const lower: Point2D[] = [];
+      for (const p of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+          lower.pop();
+        }
+        lower.push(p);
+      }
+      const upper: Point2D[] = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const p = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+          upper.pop();
+        }
+        upper.push(p);
+      }
+      lower.pop();
+      upper.pop();
+      return lower.concat(upper);
+    };
+
+    for (const startKey of cells.keys()) {
+      if (visited.has(startKey)) continue;
+      const queue = [startKey];
+      visited.add(startKey);
+      const clusterPts: Point2D[] = [];
+
+      while (queue.length > 0) {
+        const cur = queue.pop()!;
+        const pts = cells.get(cur);
+        if (pts) {
+          for (const pt of pts) clusterPts.push(pt);
+        }
+        const [cxStr, czStr] = cur.split(',');
+        const cx = Number(cxStr);
+        const cz = Number(czStr);
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            if (dx === 0 && dz === 0) continue;
+            const nKey = `${cx + dx},${cz + dz}`;
+            if (!visited.has(nKey) && cells.has(nKey)) {
+              visited.add(nKey);
+              queue.push(nKey);
+            }
+          }
+        }
+      }
+
+      if (clusterPts.length < 3) continue;
+      const pad = 54;
+      const hull = convexHull(clusterPts);
+      if (hull.length < 3) {
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        for (const p of clusterPts) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.z < minZ) minZ = p.z;
+          if (p.z > maxZ) maxZ = p.z;
+        }
+        polygons.push([
+          { x: minX - pad, z: minZ - pad },
+          { x: maxX + pad, z: minZ - pad },
+          { x: maxX + pad, z: maxZ + pad },
+          { x: minX - pad, z: maxZ + pad },
+        ]);
+      } else {
+        let avgX = 0;
+        let avgZ = 0;
+        for (const p of hull) {
+          avgX += p.x;
+          avgZ += p.z;
+        }
+        avgX /= hull.length;
+        avgZ /= hull.length;
+        polygons.push(
+          hull.map((p) => {
+            const dx = p.x - avgX;
+            const dz = p.z - avgZ;
+            const len = Math.hypot(dx, dz) || 1;
+            return {
+              x: p.x + (dx / len) * pad,
+              z: p.z + (dz / len) * pad,
+            };
+          })
+        );
+      }
+    }
+
+    return polygons;
+  }, [mapData.buildings, mapData.edges, nodeById]);
+
   const screenToWorld = useCallback(
     (
       sx: number,
@@ -593,25 +733,26 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       }
     };
 
-    // 4. Rectangular Building Zones (blurred into soft background layer at max zoom-out)
+    // 4. Urban Settlement Vector Polygons at Macro Zoom-Out, or Detailed Rect Buildings
     if (isMacroTrunkZoom) {
       ctx.save();
-      if (typeof ctx.filter === 'string') {
-        ctx.filter = 'blur(3.5px)';
-        ctx.globalAlpha = isDark ? 0.34 : 0.42;
-      } else {
-        ctx.globalAlpha = isDark ? 0.18 : 0.22;
-      }
-      drawRectBuildingsPass(true);
-      for (const b of pointBuildings) {
-        if (layers.buildingTypes[b.type] === false) continue;
-        const sx = toScreenX(b.x, b.z);
-        const sy = toScreenY(b.z, b.x);
-        if (sx < -20 || sx > width + 20 || sy < -20 || sy > height + 20) continue;
-        ctx.fillStyle = getBuildingStyle(b.type).color;
+      ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.28)';
+      ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.20)';
+      ctx.lineWidth = 6;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (const poly of urbanZonePolygons) {
+        if (poly.length < 3) continue;
         ctx.beginPath();
-        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        poly.forEach((pt, idx) => {
+          const sx = toScreenX(pt.x, pt.z);
+          const sy = toScreenY(pt.z, pt.x);
+          if (idx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.closePath();
         ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
     } else {
@@ -676,7 +817,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         // Fill pass
         ctx.strokeStyle = opts.tunnelStyle
           ? roadClass === 'highway'
-            ? '#1E3A8A'
+            ? '#3B5FBF'
             : isDark
             ? '#1E293B'
             : '#334155'
@@ -757,24 +898,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     };
 
     if (isMacroTrunkZoom) {
-      // Max zoom-out: blur minor streets & general roads, render ONLY county & highway crisply
-      ctx.save();
-      if (typeof ctx.filter === 'string') {
-        ctx.filter = 'blur(3px)';
-        ctx.globalAlpha = isDark ? 0.28 : 0.34;
-      } else {
-        ctx.globalAlpha = isDark ? 0.16 : 0.20;
-      }
-      renderRoadBucket(edgesByElevationAndTier.surface, {
-        classFilter: (cls) => !isTrunkRoadClass(cls),
-        blurredPass: true,
-      });
-      renderRoadBucket(edgesByElevationAndTier.elevated, {
-        classFilter: (cls) => !isTrunkRoadClass(cls),
-        blurredPass: true,
-      });
-      ctx.restore();
-
+      // Max zoom-out: omit minor streets (represented by grey vector urban areas) & render ONLY county + highway crisply
       renderRoadBucket(edgesByElevationAndTier.surface, {
         alpha: 1,
         classFilter: isTrunkRoadClass,
@@ -1458,7 +1582,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = isDark ? 'rgba(11, 18, 32, 0.94)' : 'rgba(255, 255, 255, 0.96)';
           ctx.strokeText(icText, sx, sy - 13);
-          ctx.fillStyle = isDark ? '#93C5FD' : '#1E40AF';
+          ctx.fillStyle = isDark ? '#93C5FD' : '#2E4DA7';
           ctx.fillText(icText, sx, sy - 13);
         }
         ctx.restore();

@@ -38,9 +38,18 @@ export interface PlacePhotoItem {
   createdAtMs: number;
 }
 
+export interface PlaceNoteItem {
+  id: string;
+  placeKey: string;
+  placeName: string;
+  authorMcId: string;
+  note: string;
+  createdAtMs: number;
+}
+
 export interface ContentReportItem {
   id: string;
-  targetType: 'review' | 'photo';
+  targetType: 'review' | 'photo' | 'note';
   targetId: string;
   placeKey: string;
   placeName: string;
@@ -245,8 +254,70 @@ export async function deletePlacePhoto(photoId: string): Promise<void> {
   }
 }
 
+export async function fetchPlaceNotes(placeKey: string): Promise<PlaceNoteItem[]> {
+  const safeKey = placeKey.slice(0, 128);
+  let snap;
+  try {
+    snap = await getDocs(
+      query(collection(db, 'place_notes'), where('placeKey', '==', safeKey), limit(100))
+    );
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, `place_notes/${safeKey}`);
+  }
+  const notes: PlaceNoteItem[] = [];
+  snap.forEach((docSnap) => {
+    const d = docSnap.data();
+    notes.push({
+      id: docSnap.id,
+      placeKey: String(d.placeKey ?? safeKey),
+      placeName: String(d.placeName ?? ''),
+      authorMcId: String(d.authorMcId ?? ''),
+      note: String(d.note ?? ''),
+      createdAtMs: extractTimestampMs(d.createdAt),
+    });
+  });
+  notes.sort((a, b) => b.createdAtMs - a.createdAtMs);
+  return notes;
+}
+
+export async function submitPlaceNote(params: {
+  placeKey: string;
+  placeName: string;
+  authorMcId: string;
+  note: string;
+}): Promise<void> {
+  const cleanAuthor = params.authorMcId.trim().slice(0, 32);
+  if (cleanAuthor.length < 2) {
+    throw new Error('請填寫至少 2 個字元的作者名稱或 MC ID');
+  }
+  const cleanNote = params.note.trim().slice(0, 300);
+  if (!cleanNote) {
+    throw new Error('請輸入地點說明內容');
+  }
+  const noteId = generateDocId('note');
+  try {
+    await setDoc(doc(db, 'place_notes', noteId), {
+      placeKey: params.placeKey.slice(0, 128),
+      placeName: params.placeName.trim().slice(0, 120) || '未命名地點',
+      authorMcId: cleanAuthor,
+      note: cleanNote,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `place_notes/${noteId}`);
+  }
+}
+
+export async function deletePlaceNote(noteId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'place_notes', noteId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `place_notes/${noteId}`);
+  }
+}
+
 export async function submitContentReport(params: {
-  targetType: 'review' | 'photo';
+  targetType: 'review' | 'photo' | 'note';
   targetId: string;
   placeKey: string;
   placeName: string;
@@ -276,16 +347,18 @@ export async function fetchContentReports(): Promise<ContentReportItem[]> {
   try {
     const q = query(
       collection(db, 'content_reports'),
-      where('targetType', 'in', ['review', 'photo']),
+      where('targetType', 'in', ['review', 'photo', 'note']),
       limit(150)
     );
     const snap = await getDocs(q);
     const list: ContentReportItem[] = [];
     snap.forEach((docSnap) => {
       const d = docSnap.data();
+      const targetType: 'review' | 'photo' | 'note' =
+        d.targetType === 'photo' ? 'photo' : d.targetType === 'note' ? 'note' : 'review';
       list.push({
         id: docSnap.id,
-        targetType: d.targetType === 'photo' ? 'photo' : 'review',
+        targetType,
         targetId: String(d.targetId ?? ''),
         placeKey: String(d.placeKey ?? ''),
         placeName: String(d.placeName ?? ''),
@@ -316,10 +389,15 @@ export async function resolveContentReport(reportId: string): Promise<void> {
 }
 
 export async function fetchTargetPreviewForReport(
-  targetType: 'review' | 'photo',
+  targetType: 'review' | 'photo' | 'note',
   targetId: string
 ): Promise<{ exists: boolean; text?: string; authorMcId?: string; imageDataUrl?: string }> {
-  const col = targetType === 'photo' ? 'place_photos' : 'place_reviews';
+  const col =
+    targetType === 'photo'
+      ? 'place_photos'
+      : targetType === 'note'
+      ? 'place_notes'
+      : 'place_reviews';
   try {
     const snap = await getDoc(doc(db, col, targetId));
     if (!snap.exists()) return { exists: false };
@@ -327,7 +405,12 @@ export async function fetchTargetPreviewForReport(
     return {
       exists: true,
       authorMcId: String(d.authorMcId ?? ''),
-      text: targetType === 'photo' ? String(d.caption ?? '') : `${d.rating ?? 5}★ ${String(d.comment ?? '')}`,
+      text:
+        targetType === 'photo'
+          ? String(d.caption ?? '')
+          : targetType === 'note'
+          ? String(d.note ?? '')
+          : `${d.rating ?? 5}★ ${String(d.comment ?? '')}`,
       imageDataUrl: targetType === 'photo' ? String(d.imageDataUrl ?? '') : undefined,
     };
   } catch (err) {

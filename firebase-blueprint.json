@@ -145,14 +145,46 @@
       },
       "required": ["placeKey", "placeName", "authorMcId", "authorIdLower", "caption", "imageDataUrl", "createdAt"]
     },
+    "PlaceNote": {
+      "title": "PlaceNote",
+      "description": "Community-contributed place description/note authored by any player and visible to all users.",
+      "type": "object",
+      "properties": {
+        "placeKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "placeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "authorMcId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["placeKey", "placeName", "authorMcId", "note", "createdAt"]
+    },
     "ContentReport": {
       "title": "ContentReport",
-      "description": "Player moderation report against a review or photo.",
+      "description": "Player moderation report against a review, photo, or note.",
       "type": "object",
       "properties": {
         "targetType": {
           "type": "string",
-          "enum": ["review", "photo"]
+          "enum": ["review", "photo", "note"]
         },
         "targetId": {
           "type": "string",
@@ -209,9 +241,13 @@
       "schema": { "$ref": "#/entities/PlacePhoto" },
       "description": "Public photos uploaded to specific map locations."
     },
+    "/place_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/PlaceNote" },
+      "description": "Public community-contributed descriptions per map location."
+    },
     "/content_reports/{reportId}": {
       "schema": { "$ref": "#/entities/ContentReport" },
-      "description": "Reported reviews and photos for moderation."
+      "description": "Reported reviews, photos, and notes for moderation."
     }
   }
 }

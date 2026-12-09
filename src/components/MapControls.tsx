@@ -14,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { BUILDING_STYLES, ROAD_STYLES } from '../constants/mapStyles';
+import { useI18n } from '../i18n/LanguageContext';
 import { LayerVisibility, MapData } from '../types/map';
 import { AuthUser } from '../utils/auth';
 import { AppSettings, SettingsContent } from './SettingsModal';
@@ -71,6 +72,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
   hasActiveRoute = false,
   onResetNavigation,
 }) => {
+  const { getBuildingLabel, getRoadLabel, t } = useI18n();
   const [openMenu, setOpenMenu] = useState<'layers' | 'settings' | 'account' | null>(null);
 
   const isFollowHeading = settings.headingMode === 'follow_heading';
@@ -86,12 +88,8 @@ export const MapControls: React.FC<MapControlsProps> = ({
     <button
       type="button"
       onClick={handleToggleHeadingMode}
-      title={
-        isFollowHeading
-          ? '目前：顯示位置與朝向（點擊切換鎖定北方）'
-          : '目前：鎖定北方（點擊切換顯示位置與朝向）'
-      }
-      aria-label={isFollowHeading ? '切換為鎖定北方' : '切換為顯示位置與朝向'}
+      title={isFollowHeading ? t('compassFollowTitle') : t('compassNorthTitle')}
+      aria-label={isFollowHeading ? t('northUp') : t('followHeading')}
       className={`w-10 h-10 md:w-10 md:h-10 rounded-full bg-white/95 md:bg-white dark:bg-slate-900/95 backdrop-blur-md border shadow-lg flex items-center justify-center transition-colors cursor-pointer ${
         isFollowHeading
           ? 'border-blue-500 ring-2 ring-blue-500/25'
@@ -178,14 +176,14 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 onOpenFeedback();
               }}
               className="hidden md:flex min-h-[40px] h-10 px-3 rounded-xl border shadow-lg items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap bg-white/90 lg:bg-white dark:bg-slate-900/95 lg:dark:bg-slate-900 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
-              title="回饋表單（新增地點／勘誤）"
+              title={t('feedbackTooltip')}
             >
               <MessageSquarePlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span className="hidden lg:inline">回饋</span>
+              <span className="hidden lg:inline">{t('feedbackShort')}</span>
             </button>
           )}
 
-          {/* Account / Menu Popover Button (compact on mobile, hidden during simulation on desktop to preserve center HUD clearance) */}
+          {/* Account / Menu Popover Button */}
           <button
             type="button"
             onClick={() => setOpenMenu(openMenu === 'account' ? null : 'account')}
@@ -198,11 +196,11 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 ? 'bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 backdrop-blur-md text-slate-800 dark:text-slate-100 border-blue-300 dark:border-blue-800 hover:bg-slate-50 dark:hover:bg-slate-800'
                 : 'bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
-            title={currentUser ? `帳號：${currentUser.mcId}` : '帳號與回饋'}
+            title={currentUser ? currentUser.mcId : t('loginShort')}
           >
             <User className="w-4 h-4 shrink-0" />
             <span className="hidden lg:inline max-w-[96px] truncate">
-              {currentUser ? currentUser.mcId : '登入'}
+              {currentUser ? currentUser.mcId : t('loginShort')}
             </span>
           </button>
 
@@ -215,10 +213,10 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 ? 'bg-blue-600 text-white border-blue-600'
                 : 'bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 lg:dark:bg-slate-900 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
-            title="圖層篩選"
+            title={t('layersTitle')}
           >
             <Layers className="w-4 h-4" />
-            <span className="hidden md:inline">圖層</span>
+            <span className="hidden md:inline">{t('layersShort')}</span>
           </button>
 
           {/* Settings Button */}
@@ -230,14 +228,14 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100'
                 : 'bg-white/95 md:bg-white/90 lg:bg-white dark:bg-slate-900/95 lg:dark:bg-slate-900 backdrop-blur-md text-slate-800 dark:text-slate-100 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
-            title="設定"
+            title={t('settingsTitle')}
           >
             <Settings className="w-4 h-4" />
-            <span className="hidden md:inline">設定</span>
+            <span className="hidden md:inline">{t('settingsShort')}</span>
           </button>
         </div>
 
-        {/* Floating Reset Navigation / Clear Route Button when route is active in search mode or desktop */}
+        {/* Floating Reset Navigation / Clear Route Button */}
         {hasActiveRoute && onResetNavigation && openMenu === null && (
           <button
             type="button"
@@ -245,10 +243,10 @@ export const MapControls: React.FC<MapControlsProps> = ({
             className={`${
               mode === 'directions' ? 'hidden md:flex' : 'flex'
             } min-h-[38px] px-3 rounded-full md:rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 shadow-lg items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap mt-10 md:mt-0`}
-            title="重製導航並清除路線"
+            title={t('resetNavClear')}
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-            <span>清除路線</span>
+            <span>{t('clearRoute')}</span>
           </button>
         )}
 
@@ -258,7 +256,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
             {currentUser ? (
               <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  已登入玩家帳號
+                  {t('loggedInAccount')}
                 </div>
                 <div className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                   {currentUser.mcId}
@@ -274,7 +272,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 className="w-full min-h-[40px] px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span>登入 / 註冊 MC ID</span>
+                <span>{t('loginRegisterMcId')}</span>
               </button>
             )}
 
@@ -287,7 +285,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
               className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <MessageSquarePlus className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>回饋表單（新增／勘誤）</span>
+              <span>{t('feedbackMenuLabel')}</span>
             </button>
 
             {currentUser?.role === 'admin' && (
@@ -300,7 +298,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 className="w-full min-h-[40px] px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Shield className="w-3.5 h-3.5" />
-                <span>管理員後台</span>
+                <span>{t('adminPanel')}</span>
               </button>
             )}
 
@@ -314,7 +312,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 className="w-full min-h-[38px] px-3 rounded-xl border border-rose-200 dark:border-rose-900/70 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>登出帳號</span>
+                <span>{t('logoutAccount')}</span>
               </button>
             )}
           </div>
@@ -325,7 +323,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
           <div className="w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl md:rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl p-4 max-h-[calc(100dvh-6rem)] overflow-y-auto custom-scrollbar">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                圖層篩選器
+                {t('layersTitle')}
               </h3>
               <div className="flex items-center gap-1.5 text-xs">
                 <button
@@ -333,21 +331,21 @@ export const MapControls: React.FC<MapControlsProps> = ({
                   onClick={() => applyPreset('all')}
                   className="min-h-[40px] lg:min-h-[30px] px-2.5 py-1.5 lg:py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer font-medium"
                 >
-                  全部
+                  {t('presetAll')}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyPreset('landmarks')}
                   className="min-h-[40px] lg:min-h-[30px] px-2.5 py-1.5 lg:py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer font-medium"
                 >
-                  傳送/地標
+                  {t('presetLandmarks')}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyPreset('common')}
                   className="min-h-[40px] lg:min-h-[30px] px-2.5 py-1.5 lg:py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer font-medium"
                 >
-                  常用設施
+                  {t('presetCommon')}
                 </button>
               </div>
             </div>
@@ -355,7 +353,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
             {/* Building Layers */}
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
               <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-                建築與區域分類
+                {t('buildingCategories')}
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 {Object.values(BUILDING_STYLES).map((st) => {
@@ -375,7 +373,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
                         className="w-2.5 h-2.5 rounded-sm shrink-0"
                         style={{ backgroundColor: st.color }}
                       />
-                      <span className="truncate flex-1">{st.label}</span>
+                      <span className="truncate flex-1">{getBuildingLabel(st.type, st.label)}</span>
                       {checked && (
                         <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                       )}
@@ -388,7 +386,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
             {/* Road Layers */}
             <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
               <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-                道路等級
+                {t('roadClasses')}
               </div>
               <div className="grid grid-cols-1 gap-1.5">
                 {Object.values(ROAD_STYLES)
@@ -411,7 +409,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
                             className="w-4 h-1.5 rounded-full border border-slate-400/50"
                             style={{ backgroundColor: rs.fillLight }}
                           />
-                          <span>{rs.label}</span>
+                          <span>{getRoadLabel(rs.roadClass, rs.label)}</span>
                         </div>
                         {checked && (
                           <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -434,9 +432,9 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 }
                 className="min-h-[44px] lg:min-h-[34px] flex items-center justify-between px-3 py-2 lg:py-1.5 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
               >
-                <span>縮小畫面隱藏部分標示</span>
+                <span>{t('hideLabelsOnZoomOut')}</span>
                 <span className="font-medium text-blue-600 dark:text-blue-400">
-                  {settings.hideLabelsOnZoomOut ? '開啟' : '關閉'}
+                  {settings.hideLabelsOnZoomOut ? t('statusOn') : t('statusOff')}
                 </span>
               </button>
               <button
@@ -446,9 +444,9 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 }
                 className="min-h-[44px] lg:min-h-[34px] flex items-center justify-between px-3 py-2 lg:py-1.5 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
               >
-                <span>顯示賽道與賽事路線</span>
+                <span>{t('showRaceRoutes')}</span>
                 <span className="font-medium text-blue-600 dark:text-blue-400">
-                  {layers.showRaceRoutes ? '開啟' : '關閉'}
+                  {layers.showRaceRoutes ? t('statusOn') : t('statusOff')}
                 </span>
               </button>
               <button
@@ -458,9 +456,9 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 }
                 className="min-h-[44px] lg:min-h-[34px] flex items-center justify-between px-3 py-2 lg:py-1.5 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
               >
-                <span>顯示行政區界線與名稱</span>
+                <span>{t('showDistricts')}</span>
                 <span className="font-medium text-blue-600 dark:text-blue-400">
-                  {layers.showDistricts ? '開啟' : '關閉'}
+                  {layers.showDistricts ? t('statusOn') : t('statusOff')}
                 </span>
               </button>
               <button
@@ -468,9 +466,9 @@ export const MapControls: React.FC<MapControlsProps> = ({
                 onClick={() => onLayersChange({ ...layers, showGrid: !layers.showGrid })}
                 className="min-h-[44px] lg:min-h-[34px] flex items-center justify-between px-3 py-2 lg:py-1.5 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
               >
-                <span>顯示地圖網格</span>
+                <span>{t('showGrid')}</span>
                 <span className="font-medium text-blue-600 dark:text-blue-400">
-                  {layers.showGrid ? '開啟' : '關閉'}
+                  {layers.showGrid ? t('statusOn') : t('statusOff')}
                 </span>
               </button>
             </div>
@@ -481,7 +479,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
         {openMenu === 'settings' && (
           <div className="w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl md:rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl p-4 max-h-[calc(100dvh-6rem)] overflow-y-auto custom-scrollbar">
             <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">
-              設定
+              {t('settingsTitle')}
             </h3>
             <SettingsContent
               settings={settings}
@@ -532,7 +530,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
             type="button"
             onClick={onFitMap}
             className="w-11 h-11 lg:w-10 lg:h-10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer"
-            title="重置視角 / 地圖總覽"
+            title={t('fitMap')}
           >
             <LocateFixed className="w-4 h-4" />
           </button>
@@ -540,7 +538,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
             type="button"
             onClick={onZoomIn}
             className="w-11 h-11 lg:w-10 lg:h-10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 transition-colors cursor-pointer"
-            title="放大"
+            title={t('zoomIn')}
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -548,7 +546,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
             type="button"
             onClick={onZoomOut}
             className="w-11 h-11 lg:w-10 lg:h-10 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            title="縮小"
+            title={t('zoomOut')}
           >
             <Minus className="w-4 h-4" />
           </button>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, ExternalLink, MessageSquarePlus, X } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
 
 type FeedbackCategory = '道路' | '分區' | '景點';
 
@@ -19,6 +20,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   defaultLocation = '',
   defaultMcId = '',
 }) => {
+  const { t } = useI18n();
   const [category, setCategory] = useState<FeedbackCategory>('道路');
   const [locationText, setLocationText] = useState(defaultLocation);
   const [summaryText, setSummaryText] = useState('');
@@ -85,7 +87,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
     setErrorMsg(null);
     const compiled = [
-      '【維爾多地圖 回報／勘誤】',
+      '【維爾多導航 回報／勘誤】',
       `勘誤類別：${category}`,
       `地點：${locationText.trim()}`,
       `簡述內容：${summaryText.trim()}`,
@@ -115,14 +117,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               id="feedback-modal-title"
               className="text-base font-semibold text-slate-900 dark:text-slate-100"
             >
-              回饋表單（新增地點／勘誤）
+              {t('feedbackModalTitle')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            aria-label="關閉回饋表單"
+            aria-label={t('feedbackModalTitle')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -133,21 +135,27 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                  勘誤類別
+                  {t('feedbackCatLabel')}
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {(['道路', '分區', '景點'] as const).map((item) => (
+                  {(
+                    [
+                      { id: '道路', label: t('feedbackCatRoad') },
+                      { id: '分區', label: t('feedbackCatDistrict') },
+                      { id: '景點', label: t('feedbackCatSpot') },
+                    ] as const
+                  ).map((item) => (
                     <button
-                      key={item}
+                      key={item.id}
                       type="button"
-                      onClick={() => setCategory(item)}
+                      onClick={() => setCategory(item.id)}
                       className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                        category === item
+                        category === item.id
                           ? 'bg-blue-600 border-blue-600 text-white'
                           : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
-                      {item}
+                      {item.label}
                     </button>
                   ))}
                 </div>
@@ -155,26 +163,26 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                  地點（座標或道路、分區、景點名稱）
+                  {t('feedbackLocLabel')}
                 </label>
                 <input
                   type="text"
                   value={locationText}
                   onChange={(e) => setLocationText(e.target.value)}
-                  placeholder="例：(-1240, 3150) 或 斯和大道／金山交易所"
+                  placeholder={t('feedbackLocPlaceholder')}
                   className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                  簡述內容
+                  {t('feedbackDescLabel')}
                 </label>
                 <textarea
                   rows={3}
                   value={summaryText}
                   onChange={(e) => setSummaryText(e.target.value)}
-                  placeholder="請簡述道路缺漏、名稱勘誤、新增商店或景點資訊..."
+                  placeholder={t('feedbackDescPlaceholder')}
                   className="w-full p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 resize-none"
                 />
               </div>
@@ -187,7 +195,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   type="text"
                   value={mcIdText}
                   onChange={(e) => setMcIdText(e.target.value)}
-                  placeholder="請輸入您的 Minecraft ID"
+                  placeholder={t('authMcIdPlaceholder')}
                   className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
                 />
               </div>
@@ -202,14 +210,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 type="submit"
                 className="w-full min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors cursor-pointer"
               >
-                送出並整理文字
+                {t('feedbackSubmitBtn')}
               </button>
             </form>
           ) : (
             <div className="space-y-4">
               <div className="rounded-xl bg-blue-50 dark:bg-blue-950/35 border border-blue-200 dark:border-blue-800 p-3.5 text-xs text-blue-900 dark:text-blue-100 leading-relaxed">
                 <p className="font-semibold">
-                  將此文字複製到維爾多交通建設公會討論串-回報區
+                  {t('feedbackCopyPrompt')}
                 </p>
                 <a
                   href={DISCORD_REPORT_URL}
@@ -217,7 +225,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   rel="noopener noreferrer"
                   className="mt-1.5 inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 underline break-all font-medium"
                 >
-                  <span>前往維爾多交通建設公會討論串-回報區</span>
+                  <span>{t('feedbackOpenDiscord')}</span>
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 </a>
               </div>
@@ -233,14 +241,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                   className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{copied ? '已複製回報文字' : '複製整理文字'}</span>
+                  <span>{copied ? t('feedbackCopiedBtn') : t('feedbackCopyBtn')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setFormattedResult(null)}
                   className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-medium cursor-pointer"
                 >
-                  重新填寫
+                  {t('feedbackRefillBtn')}
                 </button>
               </div>
             </div>

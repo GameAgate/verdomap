@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, LogIn, UserPlus, X } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
 import { AuthUser, loginMcAccount, registerMcAccount } from '../utils/auth';
 
 interface AuthModalProps {
@@ -9,6 +10,7 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSuccess }) => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [mcId, setMcId] = useState('');
   const [pin, setPin] = useState('');
@@ -67,13 +69,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSucce
             id="auth-modal-title"
             className="text-base font-semibold text-slate-900 dark:text-slate-100"
           >
-            玩家帳號系統
+            {t('authTitle')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            aria-label="關閉登入視窗"
+            aria-label={t('authTitle')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -91,7 +93,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSucce
               }`}
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>登入</span>
+              <span>{t('authTabLogin')}</span>
             </button>
             <button
               type="button"
@@ -103,13 +105,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSucce
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              <span>註冊</span>
+              <span>{t('authTabRegister')}</span>
             </button>
           </div>
 
           <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>不要盜用別人帳號，請使用自己的 MC ID 與 3 位數密碼</span>
+            <span>{t('authWarning')}</span>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3">
@@ -121,7 +123,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSucce
                 type="text"
                 value={mcId}
                 onChange={(e) => setMcId(e.target.value)}
-                placeholder="輸入您的 MC ID"
+                placeholder={t('authMcIdPlaceholder')}
                 autoComplete="username"
                 className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
@@ -129,7 +131,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSucce
 
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                密碼（3 位數字）
+                {t('authPinLabel')}
               </label>
               <input
                 type="password"
@@ -137,14 +139,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSucce
                 maxLength={3}
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                placeholder="3 位數字（例：123）"
+                placeholder={t('authPinPlaceholder')}
                 autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
                 className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm font-mono-num tracking-widest text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </div>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              網站會自動記住登入狀態，下次開啟免重複登入。
+              {t('authRememberNote')}
             </p>
 
             {errorMsg && (
@@ -158,7 +160,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAuthSucce
               disabled={submitting}
               className="w-full min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer"
             >
-              {submitting ? '處理中...' : tab === 'login' ? '登入帳號' : '註冊並登入'}
+              {submitting
+                ? t('submittingBtn')
+                : tab === 'login'
+                ? t('authLoginSubmit')
+                : t('authRegisterSubmit')}
             </button>
           </form>
         </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import {
   Check,
   Compass,
+  Globe,
   Home,
   Moon,
   Navigation,
@@ -11,10 +12,13 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
+import { AppLanguage, LANGUAGE_OPTIONS } from '../i18n/translations';
 import { MapData, MapHeadingMode } from '../types/map';
 
 export interface AppSettings {
   isDark: boolean;
+  language: AppLanguage;
   showHighwayExitSign: boolean;
   showIntersectionSign: boolean;
   headingMode: MapHeadingMode;
@@ -46,6 +50,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
   onBackToHome,
   onAfterAction,
 }) => {
+  const { language, t } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -83,12 +88,47 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
     e.target.value = '';
   };
 
+  const statsLine = mapData
+    ? language === 'en'
+      ? `Nodes ${mapData.nodes.length} · Roads ${mapData.edges.length} · Places ${mapData.buildings.length}`
+      : language === 'zh-CN'
+      ? `节点 ${mapData.nodes.length} · 道路 ${mapData.edges.length} · 建筑 ${mapData.buildings.length}`
+      : `節點 ${mapData.nodes.length} · 道路 ${mapData.edges.length} · 建築 ${mapData.buildings.length}`
+    : '';
+
   return (
     <div className="space-y-4">
-      {/* Light / Dark Appearance */}
+      {/* Interface Language */}
       <div>
+        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+          <Globe className="w-3.5 h-3.5 shrink-0" />
+          <span>{t('languageSection')}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+          {LANGUAGE_OPTIONS.map((opt) => {
+            const active = settings.language === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeSettings({ ...settings, language: opt.id })}
+                className={`min-h-[40px] lg:min-h-[32px] py-1.5 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-300 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Light / Dark Appearance */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
         <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-          顯示外觀
+          {t('appearanceSection')}
         </div>
         <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
           <button
@@ -101,7 +141,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-            <span>淺色模式</span>
+            <span>{t('lightMode')}</span>
           </button>
           <button
             type="button"
@@ -113,7 +153,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <Moon className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-            <span>深色模式</span>
+            <span>{t('darkMode')}</span>
           </button>
         </div>
       </div>
@@ -122,7 +162,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
       <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
           <Signpost className="w-3.5 h-3.5 shrink-0" />
-          <span>導航路牌輔助</span>
+          <span>{t('roadSignsSection')}</span>
         </div>
         <div className="flex flex-col gap-1.5">
           <button
@@ -140,9 +180,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <div className="min-w-0">
-              <div className="font-medium">高速公路出口路牌</div>
+              <div className="font-medium">{t('highwayExitSign')}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                顯示下一出口與下下一個出口
+                {t('highwayExitSignDesc')}
               </div>
             </div>
             <span
@@ -171,9 +211,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <div className="min-w-0">
-              <div className="font-medium">一般道路路口路牌</div>
+              <div className="font-medium">{t('intersectionSign')}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                行駛一般道路時顯示交叉路口路名
+                {t('intersectionSignDesc')}
               </div>
             </div>
             <span
@@ -202,9 +242,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <div className="min-w-0">
-              <div className="font-medium">顯示下個步驟剩餘格數</div>
+              <div className="font-medium">{t('remainingDistToggle')}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                模擬導航路牌即時倒數距離下一轉彎或出口格數
+                {t('remainingDistToggleDesc')}
               </div>
             </div>
             <span
@@ -233,9 +273,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <div className="min-w-0">
-              <div className="font-medium">顯示左右駕切換警示</div>
+              <div className="font-medium">{t('driveTransitionToggle')}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                經過左右駕切換節點時顯示靠左／靠右行駛提醒
+                {t('driveTransitionToggleDesc')}
               </div>
             </div>
             <span
@@ -254,7 +294,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
       {/* Navigation & Display Feature Toggles */}
       <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
         <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-          進階圖層與導航模式
+          {t('advancedSection')}
         </div>
         <div className="flex flex-col gap-1.5">
           <button
@@ -272,9 +312,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <div className="min-w-0">
-              <div className="font-medium">自動隱藏地下道</div>
+              <div className="font-medium">{t('autoHideUnderground')}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                在地面行駛時隱藏地下道，進入後自動透視浮現
+                {t('autoHideUndergroundDesc')}
               </div>
             </div>
             <span
@@ -303,9 +343,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <div className="min-w-0">
-              <div className="font-medium">停靠站新增</div>
+              <div className="font-medium">{t('enableWaypoints')}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                允許在起終點之間新增 1～3 個中途停靠站
+                {t('enableWaypointsDesc')}
               </div>
             </div>
             <span
@@ -334,9 +374,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             }`}
           >
             <div className="min-w-0">
-              <div className="font-medium">縮小畫面隱藏部分標示</div>
+              <div className="font-medium">{t('hideLabelsOnZoomOut')}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                縮小時自動隱藏次要地標與一般街道路名，保留主要幹線
+                {t('hideLabelsOnZoomOutDesc')}
               </div>
             </div>
             <span
@@ -356,7 +396,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
       <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
           <Compass className="w-3.5 h-3.5 shrink-0" />
-          <span>地圖朝向與定位</span>
+          <span>{t('headingSection')}</span>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           <button
@@ -370,9 +410,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
           >
             <div className="flex items-center gap-1.5 font-medium">
               <Compass className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-              <span>鎖定北方</span>
+              <span>{t('northUp')}</span>
             </div>
-            <div className="mt-0.5 text-[10px] opacity-75">上方永遠保持正北</div>
+            <div className="mt-0.5 text-[10px] opacity-75">{t('northUpDesc')}</div>
           </button>
 
           <button
@@ -386,9 +426,9 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
           >
             <div className="flex items-center gap-1.5 font-medium">
               <Navigation className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-              <span>顯示位置與朝向</span>
+              <span>{t('followHeading')}</span>
             </div>
-            <div className="mt-0.5 text-[10px] opacity-75">行進時依朝向旋轉</div>
+            <div className="mt-0.5 text-[10px] opacity-75">{t('followHeadingDesc')}</div>
           </button>
         </div>
       </div>
@@ -396,19 +436,21 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
       {/* Map Data Management */}
       <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
         <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-          地圖資料庫
+          {t('mapDatabase')}
         </div>
         {mapData ? (
           <div className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            <div>目前載入：{mapData.metadata.mapName || '未命名地圖'}</div>
+            <div>
+              {t('currentlyLoaded')}
+              {mapData.metadata.mapName || t('unnamedMap')}
+            </div>
             <div className="mt-0.5 font-mono-num text-slate-500 dark:text-slate-400">
-              節點 {mapData.nodes.length} · 道路 {mapData.edges.length} · 建築{' '}
-              {mapData.buildings.length}
+              {statsLine}
             </div>
           </div>
         ) : (
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            載入中或尚未選擇自訂資料庫
+            {t('mapDbLoading')}
           </div>
         )}
 
@@ -427,7 +469,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             className="w-full min-h-[44px] lg:min-h-[36px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
-            <span>重新匯入 JSON</span>
+            <span>{t('reimportJson')}</span>
           </button>
 
           <button
@@ -439,7 +481,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
             className="w-full min-h-[44px] lg:min-h-[36px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-            <span>恢復預設地圖資料</span>
+            <span>{t('resetDefaultMap')}</span>
           </button>
 
           {onBackToHome && (
@@ -452,7 +494,7 @@ export const SettingsContent: React.FC<SettingsContentProps> = ({
               className="w-full min-h-[44px] lg:min-h-[36px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
             >
               <Home className="w-3.5 h-3.5 shrink-0" />
-              <span>返回主頁面</span>
+              <span>{t('backToHome')}</span>
             </button>
           )}
         </div>
@@ -482,6 +524,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onImportError,
   onResetDefaultMap,
 }) => {
+  const { t } = useI18n();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -510,13 +554,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             id="settings-modal-title"
             className="text-base font-semibold text-slate-900 dark:text-slate-100"
           >
-            設定
+            {t('settingsTitle')}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            aria-label="關閉設定"
+            aria-label={t('closeSettings')}
           >
             <X className="w-4 h-4" />
           </button>

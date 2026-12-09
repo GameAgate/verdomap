@@ -1,8 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FileText, LogIn, LogOut, MessageSquarePlus, Navigation, Settings, Shield } from 'lucide-react';
+import {
+  BookOpen,
+  FileText,
+  LogIn,
+  LogOut,
+  MessageSquarePlus,
+  Navigation,
+  Settings,
+  Shield,
+} from 'lucide-react';
+import { useI18n } from '../i18n/LanguageContext';
 import { MapData } from '../types/map';
 import { AuthUser } from '../utils/auth';
 import { ChangelogModal } from './ChangelogModal';
+import { HowToUseModal } from './HowToUseModal';
 import { AppSettings, SettingsModal } from './SettingsModal';
 
 interface HomePageProps {
@@ -53,9 +64,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   onImportError,
   onResetDefaultMap,
 }) => {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [howToOpen, setHowToOpen] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -204,7 +217,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         'rgba(255,255,255,0.45)'
       );
 
-      // Highway overpass (deep blue)
+      // Highway overpass (harmonious royal cobalt)
       drawRoad(
         xHighway,
         0,
@@ -212,9 +225,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         h,
         40,
         32,
-        dark ? '#0F172A' : '#172554',
-        dark ? '#1E40AF' : '#1E3A8A',
-        'rgba(191, 219, 254, 0.35)'
+        dark ? '#243D7A' : '#2E4DA7',
+        dark ? '#4B79E6' : '#4F75E3',
+        'rgba(219, 234, 254, 0.45)'
       );
 
       // Draw simple flat 2D top-down vehicles in lanes
@@ -246,13 +259,11 @@ export const HomePage: React.FC<HomePageProps> = ({
         ctx.translate(cx, cy);
         ctx.rotate(angle);
 
-        // Simple soft shadow
         ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
         ctx.beginPath();
         ctx.roundRect(-car.length / 2 + 1, -car.width / 2 + 1.5, car.length, car.width, 3);
         ctx.fill();
 
-        // Car body
         ctx.fillStyle = car.color;
         ctx.strokeStyle = dark ? '#0F172A' : '#334155';
         ctx.lineWidth = 1;
@@ -261,11 +272,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         ctx.fill();
         ctx.stroke();
 
-        // Windshield
         ctx.fillStyle = dark ? '#0F172A' : '#1E293B';
         ctx.fillRect(car.length * 0.1, -car.width * 0.34, car.length * 0.22, car.width * 0.68);
 
-        // Headlights
         ctx.fillStyle = '#FEF08A';
         ctx.fillRect(car.length / 2 - 2, -car.width * 0.36, 2, 2.2);
         ctx.fillRect(car.length / 2 - 2, car.width * 0.36 - 2.2, 2, 2.2);
@@ -289,102 +298,140 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, [settings.isDark]);
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-6">
-      {/* Minimalist 2D Road & Cars Background Canvas */}
+    <div className="relative h-dvh w-screen overflow-hidden bg-slate-100 dark:bg-slate-950 flex flex-col justify-between p-4 sm:p-6">
       <canvas
         ref={canvasRef}
         className="absolute inset-0 w-full h-full pointer-events-none"
         aria-hidden="true"
       />
 
-      {/* Centered Entry Card */}
-      <div className="relative z-10 w-full max-w-sm rounded-2xl md:rounded-xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-xl px-7 py-8 text-center">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-          維爾多地圖
-        </h1>
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          高管處
-        </p>
+      <div
+        className="pointer-events-none absolute inset-0 bg-radial from-transparent via-slate-950/5 to-slate-950/20 dark:via-slate-950/25 dark:to-slate-950/60"
+        aria-hidden="true"
+      />
 
-        <div className="mt-7 flex flex-col gap-2.5">
-          <button
-            type="button"
-            onClick={onStart}
-            className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Navigation className="w-4 h-4 shrink-0" />
-            <span>開始</span>
-          </button>
+      {/* Top Navigation Bar */}
+      <header className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-sm">
+          <span className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+            <Navigation className="w-4 h-4" />
+          </span>
+          <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
+            {t('appName')}
+          </span>
+        </div>
 
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Settings className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span>設定</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setChangelogOpen(true)}
-            className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <FileText className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-            <span>更新日誌</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenFeedback}
-            className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <MessageSquarePlus className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-            <span>回饋表單（新增／勘誤）</span>
-          </button>
-
+        <div className="flex items-center gap-2">
           {currentUser ? (
-            <div className="pt-1 flex items-center gap-2">
-              <div className="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl md:rounded-lg bg-slate-100 dark:bg-slate-800/80 text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center justify-center truncate">
-                已登入：{currentUser.mcId}
-              </div>
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800/80 shadow-sm">
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 px-1 truncate max-w-[120px]">
+                {currentUser.mcId}
+              </span>
               {currentUser.role === 'admin' && (
                 <button
                   type="button"
                   onClick={onOpenAdmin}
-                  className="min-h-[40px] px-3 rounded-xl md:rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0"
+                  className="min-h-[32px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Shield className="w-3.5 h-3.5" />
-                  <span>管理</span>
+                  <span>{t('adminShort')}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onLogout}
-                className="min-h-[40px] px-3 rounded-xl md:rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0"
-                title="登出"
+                className="min-h-[32px] px-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                title={t('logoutAccount')}
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>登出</span>
+                <span className="hidden sm:inline">{t('logout')}</span>
               </button>
             </div>
           ) : (
             <button
               type="button"
               onClick={onOpenAuth}
-              className="w-full min-h-[44px] px-4 rounded-xl md:rounded-lg border border-blue-200 dark:border-blue-800/70 bg-blue-50/70 dark:bg-blue-950/30 hover:bg-blue-100/70 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-sm font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] px-3.5 rounded-xl bg-white/88 dark:bg-slate-900/88 backdrop-blur-md border border-slate-200/90 dark:border-slate-700/80 hover:bg-white dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <LogIn className="w-4 h-4 shrink-0" />
-              <span>登入 / 註冊 MC ID</span>
+              <LogIn className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>{t('loginRegister')}</span>
             </button>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Bottom-left Version Label */}
-      <div className="pointer-events-none fixed bottom-4 left-5 z-10 font-mono-num text-xs font-medium text-slate-600 dark:text-slate-400">
-        版本: V1.1
-      </div>
+      {/* Main Hero Entry Panel */}
+      <main className="relative z-10 flex-1 flex items-center justify-center py-4">
+        <div className="w-full max-w-md rounded-2xl bg-white/92 dark:bg-slate-900/92 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] p-6 sm:p-8">
+          <div className="text-center">
+            <div className="mx-auto mb-4 w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-600/25">
+              <Navigation className="w-6 h-6" />
+            </div>
+            <h1 className="text-[clamp(1.85rem,4vw,2.45rem)] font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-tight text-balance">
+              {t('appName')}
+            </h1>
+            <p className="mt-2 text-sm font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
+              {t('homeSubtitle')}
+            </p>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={onStart}
+              className="w-full min-h-[48px] px-5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-base font-semibold flex items-center justify-center gap-2 shadow-md shadow-blue-600/20 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Navigation className="w-4 h-4 shrink-0" />
+              <span>{t('startNavigation')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHowToOpen(true)}
+              className="w-full min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>{t('howToUse')}</span>
+            </button>
+          </div>
+
+          {/* Hairline-separated Quick Utility Grid */}
+          <div className="mt-6 pt-5 border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="min-h-[64px] px-2 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Settings className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+              <span className="text-xs font-medium whitespace-nowrap">{t('systemSettings')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setChangelogOpen(true)}
+              className="min-h-[64px] px-2 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <FileText className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+              <span className="text-xs font-medium whitespace-nowrap">{t('changelog')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenFeedback}
+              className="min-h-[64px] px-2 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <MessageSquarePlus className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span className="text-xs font-medium whitespace-nowrap">{t('feedbackBtn')}</span>
+            </button>
+          </div>
+        </div>
+      </main>
+
+      {/* Bottom Footer */}
+      <footer className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+        <span className="font-mono-num font-medium">{t('versionLabel')}</span>
+        <span className="font-medium">{t('authorityShort')}</span>
+      </footer>
 
       <SettingsModal
         open={settingsOpen}
@@ -400,6 +447,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       <ChangelogModal
         open={changelogOpen}
         onClose={() => setChangelogOpen(false)}
+      />
+
+      <HowToUseModal
+        open={howToOpen}
+        onClose={() => setHowToOpen(false)}
+        onStartApp={onStart}
       />
     </div>
   );
