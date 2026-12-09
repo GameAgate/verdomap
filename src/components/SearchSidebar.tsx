@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Anchor,
   ArrowLeftRight,
+  ArrowUp,
   ArrowUpDown,
   Ban,
   BookOpen,
@@ -11,6 +12,8 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  CornerUpLeft,
+  CornerUpRight,
   Crosshair,
   Flag,
   Fuel,
@@ -23,6 +26,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  RotateCw,
   Route as RouteIcon,
   Search,
   Share2,
@@ -47,6 +51,7 @@ import {
   Point2D,
   RoutePreference,
   RouteResult,
+  RouteStep,
   VehicleId,
 } from '../types/map';
 import { AuthUser } from '../utils/auth';
@@ -1135,6 +1140,12 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
       setTimeout(() => setNoteFeedback(null), 2600);
     } catch (err) {
       setNoteError(err instanceof Error ? localizeText(err.message) : 'Error');
+      fetchPlaceNotes(activePlaceKey)
+        .then((latest) => {
+          setPlaceNotes(latest);
+          if (latest.length > 0) setAddNoteOpen(false);
+        })
+        .catch(() => {});
     } finally {
       setNoteSubmitting(false);
     }
@@ -1359,25 +1370,36 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
               </div>
             )}
 
-            {/* Community & Built-in Place Notes (open to everyone) */}
+            {/* Single Community Place Note + Built-in Note */}
             <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                  {t('placeNotesHeading')}
-                  {placeNotes.length > 0 ? ` (${placeNotes.length})` : ''}
-                </span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    {t('placeNotesHeading')}
+                  </span>
+                  {placeNotes.length > 0 && (
+                    <span
+                      title={t('singleNoteLimitHint')}
+                      className="text-[10px] font-mono-num text-slate-400 dark:text-slate-500"
+                    >
+                      {t('placeNoteSingleBadge')}
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAddNoteOpen((v) => !v);
-                      setNoteError(null);
-                    }}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium cursor-pointer transition-colors"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>{t('addNoteBtn')}</span>
-                  </button>
+                  {!notesLoading && placeNotes.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddNoteOpen((v) => !v);
+                        setNoteError(null);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{t('addNoteBtn')}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onOpenFeedbackForPlace(`${title} (${x}, ${z})`)}
@@ -1389,11 +1411,14 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                 </div>
               </div>
 
-              {addNoteOpen && (
+              {addNoteOpen && placeNotes.length === 0 && (
                 <form
                   onSubmit={handleSubmitPlaceNote}
                   className="p-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/25 border border-blue-200/80 dark:border-blue-800/70 space-y-2"
                 >
+                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                    {t('singleNoteLimitHint')}
+                  </div>
                   {currentUser ? (
                     <div className="text-[11px] text-slate-600 dark:text-slate-300 font-medium">
                       {t('byAuthorPrefix')}
@@ -1452,6 +1477,11 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                   {noteReportMsg}
                 </div>
               )}
+              {!addNoteOpen && noteError && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-300">
+                  {noteError}
+                </div>
+              )}
 
               {staticNote && (
                 <div className="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
@@ -1462,8 +1492,8 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
               {notesLoading ? (
                 <div className="text-[11px] text-slate-400 py-1">{t('loadingText')}</div>
               ) : placeNotes.length > 0 ? (
-                <div className="space-y-1.5 max-h-44 overflow-y-auto custom-scrollbar pr-0.5">
-                  {placeNotes.map((n) => (
+                <div className="space-y-1.5">
+                  {placeNotes.slice(0, 1).map((n) => (
                     <div
                       key={n.id}
                       className="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/70 text-xs"
@@ -2190,86 +2220,87 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
         </div>
       ) : (
             <div>
-              {/* Summary Banner */}
-              <div className="px-4 py-3 bg-blue-50/70 dark:bg-blue-950/30 border-b border-blue-100 dark:border-blue-900/50">
-                <div className="flex items-baseline justify-between gap-2">
-                  <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-base font-bold text-blue-700 dark:text-blue-300">
-                      {formatDuration(route.estimatedSeconds, language)}
-                    </span>
-                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                      ({Math.round(route.totalDistance)} {t('blocksUnit')})
-                    </span>
+              {/* Streamlined Route Summary Banner */}
+              <div className="px-4 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 font-mono-num">
+                        {formatDuration(route.estimatedSeconds, language)}
+                      </span>
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400 font-mono-num">
+                        {Math.round(route.totalDistance)} {t('blocksUnit')}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-mono-num">
+                        {route.steps.length} {t('turnStepsShort')}
+                      </span>
+                      {route.walkDistance > 0 && (
+                        <>
+                          <span className="text-slate-300 dark:text-slate-700">·</span>
+                          <span>{t('includeWalk')}</span>
+                        </>
+                      )}
+                      {route.usedTeleport && (
+                        <>
+                          <span className="text-slate-300 dark:text-slate-700">·</span>
+                          <span className="text-purple-600 dark:text-purple-400 font-medium">
+                            {localizeText(`傳送 ${route.teleportCount} 次`)}
+                          </span>
+                        </>
+                      )}
+                      {route.usedFerry && (
+                        <>
+                          <span className="text-slate-300 dark:text-slate-700">·</span>
+                          <span className="text-cyan-700 dark:text-cyan-400 font-medium">
+                            {localizeText(`對渡 ${route.ferryCount} 次`)}
+                          </span>
+                        </>
+                      )}
+                      {route.driveTransitions && route.driveTransitions.length > 0 && (
+                        <>
+                          <span className="text-slate-300 dark:text-slate-700">·</span>
+                          <span className="text-amber-700 dark:text-amber-400 font-medium">
+                            {localizeText(`左右駕切換 ${route.driveTransitions.length} 處`)}
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
+
+                  <div className="flex items-center gap-1 shrink-0 pt-0.5">
                     <button
                       type="button"
                       onClick={onFitRoute}
-                      className="min-h-[36px] px-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                      className="min-h-[32px] px-2 rounded-lg text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       {t('fitRouteBtn')}
                     </button>
-                    <span className="text-slate-300 dark:text-slate-700">·</span>
                     <button
                       type="button"
                       onClick={onClearRoute}
-                      className="min-h-[36px] px-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                      className="min-h-[32px] px-2 rounded-lg text-[11px] font-medium text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       {t('clearRoute')}
                     </button>
                   </div>
                 </div>
 
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-                  <span>
-                    {route.steps.length} {t('turnStepsShort')}
-                  </span>
-                  {route.walkDistance > 0 && (
-                    <>
-                      <span>·</span>
-                      <span>{t('includeWalk')}</span>
-                    </>
-                  )}
-                  {route.usedTeleport && (
-                    <>
-                      <span>·</span>
-                      <span className="text-purple-600 dark:text-purple-400 font-medium">
-                        {localizeText(`含傳送 ${route.teleportCount} 次`)}
-                      </span>
-                    </>
-                  )}
-                  {route.usedFerry && (
-                    <>
-                      <span>·</span>
-                      <span className="text-cyan-700 dark:text-cyan-400 font-medium">
-                        {localizeText(`含港口對渡 ${route.ferryCount} 次`)}
-                      </span>
-                    </>
-                  )}
-                  {route.driveTransitions && route.driveTransitions.length > 0 && (
-                    <>
-                      <span>·</span>
-                      <span className="text-amber-700 dark:text-amber-400 font-medium">
-                        {localizeText(`含左右駕切換 ${route.driveTransitions.length} 處`)}
-                      </span>
-                    </>
-                  )}
-                </div>
-
                 {route.notice && (
-                  <div className="mt-2 text-xs text-amber-700 dark:text-amber-300 leading-snug">
+                  <p className="mt-2 text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
                     {localizeText(route.notice)}
-                  </div>
+                  </p>
                 )}
 
                 {route.segments.length > 0 && (
-                  <div className="mt-2.5 flex flex-col gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="mt-3 flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
                       {isSimulating ? (
                         <button
                           type="button"
                           onClick={onStopSimulation}
-                          className="flex-1 min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+                          className="flex-1 min-h-[42px] flex items-center justify-center gap-2 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <Square className="w-3.5 h-3.5 fill-current" />
                           <span>{t('stopSimNav')}</span>
@@ -2278,7 +2309,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                         <button
                           type="button"
                           onClick={onStartSimulation}
-                          className="flex-1 min-h-[44px] flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-sm transition-colors cursor-pointer"
+                          className="flex-1 min-h-[42px] flex items-center justify-center gap-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
                           <span>{t('startSimNav')}</span>
@@ -2288,15 +2319,15 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                         <button
                           type="button"
                           onClick={() => onMobileSheetStateChange('expanded')}
-                          className="min-h-[44px] px-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 text-xs font-medium shrink-0"
+                          className="min-h-[42px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium shrink-0 whitespace-nowrap"
                         >
                           {t('turnStepsShort')}
                         </button>
                       )}
                     </div>
 
-                    {/* Share URL + Copy Roadbook + Along-route search buttons */}
-                    <div className="grid grid-cols-2 gap-1.5">
+                    {/* Sleek Compact Secondary Action Bar */}
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 dark:bg-slate-800/70">
                       <button
                         type="button"
                         onClick={async () => {
@@ -2309,78 +2340,85 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                             );
                           }
                         }}
-                        className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 min-h-[34px] px-2 rounded-lg hover:bg-white dark:hover:bg-slate-700/80 text-slate-600 dark:text-slate-300 text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         {copiedType === 'share' ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         ) : (
-                          <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                          <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                         )}
-                        <span>{copiedType === 'share' ? t('copiedLink') : t('copyShareLink')}</span>
+                        <span className="truncate">
+                          {copiedType === 'share' ? t('copiedLink') : t('copyShareLink')}
+                        </span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => copyPlainText('roadbook', formatRouteAsRoadbook(route))}
-                        className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 min-h-[34px] px-2 rounded-lg hover:bg-white dark:hover:bg-slate-700/80 text-slate-600 dark:text-slate-300 text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         {copiedType === 'roadbook' ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         ) : (
-                          <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         )}
-                        <span>{copiedType === 'roadbook' ? t('copiedRoadbook') : t('copyRoadbook')}</span>
-                      </button>
-                    </div>
-
-                    {!isHalfMobile && (
-                      <button
-                        type="button"
-                        onClick={() => setShowNearbyServices((s) => !s)}
-                        className={`w-full min-h-[36px] px-3 rounded-lg border text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                          showNearbyServices
-                            ? 'border-orange-500 bg-orange-50 dark:bg-orange-950/35 text-orange-800 dark:text-orange-200'
-                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
-                        }`}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Fuel className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-                          <span>{t('nearbySearchBtn')}</span>
+                        <span className="truncate">
+                          {copiedType === 'roadbook' ? t('copiedRoadbook') : t('copyRoadbook')}
                         </span>
-                        {showNearbyServices ? (
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        )}
                       </button>
-                    )}
+
+                      {!isHalfMobile && (
+                        <button
+                          type="button"
+                          onClick={() => setShowNearbyServices((s) => !s)}
+                          title={t('nearbySearchBtn')}
+                          className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                            showNearbyServices
+                              ? 'bg-orange-600 text-white shadow-xs'
+                              : 'hover:bg-white dark:hover:bg-slate-700/80 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Fuel className={`w-3.5 h-3.5 shrink-0 ${showNearbyServices ? 'text-white' : 'text-orange-500'}`} />
+                          <span>{t('catGasStation')}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Along-Route Nearby Services List */}
+              {/* Along-Route Nearby Services Drawer */}
               {!isHalfMobile && showNearbyServices && (
-                <div className="px-4 py-2.5 bg-orange-50/45 dark:bg-orange-950/20 border-b border-orange-100 dark:border-orange-900/40">
-                  <div className="text-[11px] font-semibold text-orange-900 dark:text-orange-200 mb-1.5">
-                    {t('nearbySearchBtn')} ({nearbyServices.length})
+                <div className="px-4 py-2.5 bg-slate-50/90 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-2">
+                    <span>
+                      {t('nearbySearchBtn')} ({nearbyServices.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowNearbyServices(false)}
+                      className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                   {nearbyServices.length === 0 ? (
                     <div className="text-xs text-slate-500 dark:text-slate-400 py-1.5">
                       {t('nearbyEmpty')}
                     </div>
                   ) : (
-                    <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto custom-scrollbar">
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 max-h-48 overflow-y-auto custom-scrollbar">
                       {nearbyServices.map((item) => {
                         const isGas = item.building.type === 'gas_station';
                         return (
                           <div
                             key={item.building.id}
-                            className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs"
+                            className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                           >
                             <button
                               type="button"
                               onClick={() => onFocusPoint(item.building, 1.35)}
-                              className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+                              className="min-w-0 flex-1 flex items-center gap-2.5 text-left cursor-pointer"
                             >
                               <span
                                 className={`w-6 h-6 rounded-md flex items-center justify-center text-white shrink-0 ${
@@ -2397,7 +2435,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                                 <div className="font-medium text-slate-800 dark:text-slate-100 truncate">
                                   {localizeText(item.building.name)}
                                 </div>
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">
+                                <div className="text-[11px] text-slate-400 font-mono-num">
                                   +{item.distanceToRoute} {t('blocksUnit')}
                                 </div>
                               </div>
@@ -2425,7 +2463,7 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                                     },
                                   ]);
                                 }}
-                                className="min-h-[32px] px-2.5 rounded-md bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-[11px] font-medium shrink-0 cursor-pointer"
+                                className="min-h-[30px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-[11px] font-medium shrink-0 cursor-pointer whitespace-nowrap"
                               >
                                 {waypoints.length >= 3 ? t('addStopFull') : t('addStopBtn')}
                               </button>
@@ -2438,25 +2476,50 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                 </div>
               )}
 
-              {/* Turn-by-turn Steps */}
+              {/* Clean Minimal Turn-by-Turn Steps: Turn Icon + Road Name / Highway Shield */}
               {!isHalfMobile && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
                   {route.steps.map((step, index) => {
                     const isActiveStep = isSimulating && activeStepIndex === index;
+                    const renderStepTurnIcon = (s: RouteStep) => {
+                      if (s.kind === 'teleport') return <Sparkles className="w-4 h-4" />;
+                      if (s.kind === 'ferry') return <Anchor className="w-4 h-4" />;
+                      if (s.kind === 'fly') return <Wind className="w-4 h-4" />;
+                      if (s.kind === 'waypoint') return <MapPin className="w-4 h-4" />;
+                      if (s.turnLabel === '抵達') return <Flag className="w-4 h-4" />;
+                      if (s.turnLabel === '迴轉') return <RotateCw className="w-4 h-4" />;
+                      if (s.turnLabel.includes('左')) return <CornerUpLeft className="w-4 h-4" />;
+                      if (s.turnLabel.includes('右')) return <CornerUpRight className="w-4 h-4" />;
+                      return <ArrowUp className="w-4 h-4" />;
+                    };
+
+                    const cleanRoadTitle = (() => {
+                      if (!step.highwayRoute) return step.roadName;
+                      if (step.isClosedWarning || step.roadName.startsWith('封閉中')) {
+                        return step.roadName;
+                      }
+                      const stripped = step.roadName
+                        .replace(new RegExp(`^${step.highwayRoute}\\s*`, 'i'), '')
+                        .trim();
+                      return stripped;
+                    })();
+
                     return (
                       <button
                         key={step.id}
                         ref={isActiveStep ? activeStepRef : undefined}
                         type="button"
                         onClick={() => onFocusPoint(step.focusPoint, 1.35)}
-                        className={`w-full min-h-[52px] px-4 py-3 text-left transition-colors flex items-start gap-3 cursor-pointer ${
+                        title={localizeText(step.turnLabel)}
+                        aria-label={`${localizeText(step.turnLabel)} ${localizeText(step.roadName)}`}
+                        className={`w-full px-4 py-2.5 text-left transition-colors flex items-center gap-3 cursor-pointer ${
                           isActiveStep
-                            ? 'bg-blue-50/90 dark:bg-blue-950/50'
-                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                            ? 'bg-blue-50/85 dark:bg-blue-950/45'
+                            : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/45'
                         }`}
                       >
                         <span
-                          className={`mt-0.5 w-6 h-6 rounded-md flex items-center justify-center text-xs font-semibold shrink-0 ${
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                             isActiveStep
                               ? 'bg-blue-600 text-white'
                               : step.kind === 'waypoint'
@@ -2467,69 +2530,44 @@ export const SearchSidebar: React.FC<SearchSidebarProps> = ({
                               ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-300'
                               : step.kind === 'fly'
                               ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300'
-                              : step.kind === 'walk'
-                              ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                              : 'bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
                           }`}
                         >
-                          {step.kind === 'teleport' ? (
-                            <Sparkles className="w-3.5 h-3.5" />
-                          ) : step.kind === 'ferry' ? (
-                            <Anchor className="w-3.5 h-3.5" />
-                          ) : step.kind === 'fly' ? (
-                            <Wind className="w-3.5 h-3.5" />
-                          ) : step.kind === 'waypoint' ? (
-                            <MapPin className="w-3.5 h-3.5" />
-                          ) : (
-                            index + 1
-                          )}
+                          {renderStepTurnIcon(step)}
                         </span>
+
                         <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {step.highwayRoute && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-700 text-white font-mono-num text-[10px] font-bold leading-none">
-                                {step.highwayRoute}
-                              </span>
-                            )}
-                            {step.elevation !== undefined && step.elevation < 0 && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-900/50 text-cyan-800 dark:text-cyan-200 text-[10px] font-semibold leading-none">
-                                {t('undergroundShort')}
-                              </span>
-                            )}
-                            {step.elevation !== undefined && step.elevation > 0 && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-semibold leading-none">
-                                {t('elevatedShort')}
+                          <div className="flex items-center justify-between gap-2">
+                            <div
+                              className={`flex items-center gap-1.5 text-[13px] leading-snug min-w-0 flex-1 ${
+                                isActiveStep
+                                  ? 'font-semibold text-blue-900 dark:text-blue-100'
+                                  : 'font-medium text-slate-800 dark:text-slate-100'
+                              }`}
+                            >
+                              {step.highwayRoute && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-700 text-white font-mono-num text-[11px] font-bold leading-none shrink-0">
+                                  {step.highwayRoute}
+                                </span>
+                              )}
+                              {cleanRoadTitle && (
+                                <span className="truncate">{localizeText(cleanRoadTitle)}</span>
+                              )}
+                            </div>
+
+                            {step.distance > 0 && (
+                              <span className="shrink-0 font-mono-num text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                                {step.distance} {t('blocksUnit')}
                               </span>
                             )}
                           </div>
-                          <div
-                            className={`mt-0.5 text-xs sm:text-sm leading-snug ${
-                              isActiveStep
-                                ? 'font-semibold text-blue-900 dark:text-blue-100'
-                                : 'text-slate-800 dark:text-slate-100'
-                            }`}
-                          >
-                            {localizeText(step.instruction)}
-                          </div>
+
                           {showDriveTransitionAlert && step.driveTransitionAlert && (
-                            <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[11px] font-semibold">
+                            <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
                               <ArrowLeftRight className="w-3 h-3 shrink-0" />
                               <span>{localizeText(step.driveTransitionAlert)}</span>
                             </div>
                           )}
-                          <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
-                            <span>{localizeText(step.turnLabel)}</span>
-                            <span>·</span>
-                            <span>{localizeText(step.directionLabel)}</span>
-                            {step.distance > 0 && (
-                              <>
-                                <span>·</span>
-                                <span className="font-mono-num">
-                                  {step.distance} {t('blocksUnit')}
-                                </span>
-                              </>
-                            )}
-                          </div>
                         </div>
                       </button>
                     );

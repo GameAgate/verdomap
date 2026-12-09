@@ -210,6 +210,17 @@ const ZH_TW_TO_CN_MAP: Record<string, string> = {
   輪: '轮',
   貼: '贴',
   複: '复',
+  單: '单',
+  則: '则',
+  潔: '洁',
+  範: '范',
+  圍: '围',
+  齊: '齐',
+  讓: '让',
+  稱: '称',
+  積: '积',
+  腦: '脑',
+  電: '电',
 };
 
 export function toZhCn(input: string): string {
@@ -321,7 +332,7 @@ const ZH_TW_STRINGS = {
   logoutAccount: '登出帳號',
   adminShort: '管理',
   adminPanel: '管理員後台',
-  versionLabel: '版本: V1.1b',
+  versionLabel: '版本: V1.1d',
   authorityShort: '高管處',
 
   // Settings
@@ -433,7 +444,9 @@ const ZH_TW_STRINGS = {
   noteSubmittedOk: '已新增地點說明',
   byAuthorPrefix: '由 ',
   byAuthorSuffix: ' 補充',
-  noNotesFallback: '此地點暫無額外說明，歡迎點擊「新增說明」補充資訊！',
+  singleNoteLimitHint: '每個地點僅限一人撰寫一則說明',
+  placeNoteSingleBadge: '1/1',
+  noNotesFallback: '此地點暫無額外說明，歡迎點擊「新增說明」補充資訊（每處限一則）！',
   errataBtn: '勘誤',
   navigateHere: '導航至此',
   setAsOrigin: '設為起點',
@@ -586,7 +599,7 @@ const EN_STRINGS: Record<TranslationKey, string> = {
   logoutAccount: 'Sign Out',
   adminShort: 'Admin',
   adminPanel: 'Admin Console',
-  versionLabel: 'Version: V1.1b',
+  versionLabel: 'Version: V1.1d',
   authorityShort: 'Highway Admin',
 
   // Settings
@@ -698,7 +711,9 @@ const EN_STRINGS: Record<TranslationKey, string> = {
   noteSubmittedOk: 'Place note posted',
   byAuthorPrefix: 'Added by ',
   byAuthorSuffix: '',
-  noNotesFallback: 'No notes yet. Tap "Add Note" to share helpful details!',
+  singleNoteLimitHint: 'Limit 1 note per location (written by 1 author)',
+  placeNoteSingleBadge: '1/1',
+  noNotesFallback: 'No notes yet. Tap "Add Note" to add the sole note for this place!',
   errataBtn: 'Report',
   navigateHere: 'Navigate Here',
   setAsOrigin: 'Set Origin',

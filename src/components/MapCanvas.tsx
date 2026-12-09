@@ -26,6 +26,7 @@ interface MapCanvasProps {
   camera: CameraState;
   onCameraChange: (cam: CameraState) => void;
   rotationRad?: number;
+  onRotationChange?: (rotationRad: number) => void;
   headingMode?: MapHeadingMode;
   layers: LayerVisibility;
   isDark: boolean;
@@ -59,21 +60,109 @@ function boxesOverlap(a: LabelBox, b: LabelBox): boolean {
   return !(a.x2 < b.x1 || a.x1 > b.x2 || a.y2 < b.y1 || a.y1 > b.y2);
 }
 
-const DISTRICT_COLORS_LIGHT = [
-  'rgba(59, 130, 246, 0.10)',
-  'rgba(16, 185, 129, 0.10)',
-  'rgba(245, 158, 11, 0.10)',
-  'rgba(139, 92, 246, 0.10)',
-  'rgba(236, 72, 153, 0.10)',
-];
+function normalizeAngleDelta(rad: number): number {
+  let d = rad;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d <= -Math.PI) d += Math.PI * 2;
+  return d;
+}
 
-const DISTRICT_COLORS_DARK = [
-  'rgba(59, 130, 246, 0.14)',
-  'rgba(16, 185, 129, 0.14)',
-  'rgba(245, 158, 11, 0.14)',
-  'rgba(139, 92, 246, 0.14)',
-  'rgba(236, 72, 153, 0.14)',
-];
+const ATTRACTION_BUILDING_TYPES = new Set([
+  'teleport_hub',
+  'city_hall',
+  'airport',
+  'port',
+  'arena',
+  'landmark',
+]);
+
+type DistrictTier = 'large' | 'medium' | 'small';
+
+function drawDistrictIcon(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  tier: DistrictTier,
+  isDark: boolean,
+  compact: boolean
+): number {
+  ctx.save();
+  ctx.translate(sx, sy);
+
+  const r =
+    tier === 'large'
+      ? compact
+        ? 8.5
+        : 10
+      : tier === 'medium'
+      ? compact
+        ? 6.8
+        : 8
+      : compact
+      ? 5.2
+      : 6.2;
+
+  ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(15, 23, 42, 0.22)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 1;
+
+  if (tier === 'large') {
+    // Shield emblem for prefectures / counties
+    ctx.fillStyle = isDark ? '#334155' : '#1E293B';
+    ctx.strokeStyle = isDark ? '#CBD5E1' : '#FFFFFF';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.88, -r * 0.62);
+    ctx.lineTo(r * 0.78, r * 0.25);
+    ctx.quadraticCurveTo(0, r * 1.05, 0, r * 1.05);
+    ctx.quadraticCurveTo(0, r * 1.05, -r * 0.78, r * 0.25);
+    ctx.lineTo(-r * 0.88, -r * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+
+    // Inner flag/pillar accent
+    ctx.fillStyle = isDark ? '#F1F5F9' : '#F8FAFC';
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.08, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tier === 'medium') {
+    // Rounded municipal district badge
+    ctx.fillStyle = isDark ? '#475569' : '#334155';
+    ctx.strokeStyle = isDark ? '#E2E8F0' : '#FFFFFF';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-r, -r, r * 2, r * 2, r * 0.52);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+
+    // Miniature 2-bar skyline / zone glyph
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(-r * 0.42, -r * 0.35, r * 0.34, r * 0.72);
+    ctx.fillRect(r * 0.06, -r * 0.14, r * 0.36, r * 0.51);
+  } else {
+    // Compact sub-district zone marker
+    ctx.fillStyle = isDark ? '#64748B' : '#475569';
+    ctx.strokeStyle = isDark ? '#E2E8F0' : '#FFFFFF';
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+  return r;
+}
 
 function drawHighwayShield(
   ctx: CanvasRenderingContext2D,
@@ -110,6 +199,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   camera,
   onCameraChange,
   rotationRad = 0,
+  onRotationChange,
   headingMode = 'north_up',
   layers,
   isDark,
@@ -152,13 +242,33 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     moved: boolean;
   }>({ active: false, startX: 0, startY: 0, camStartX: 0, camStartZ: 0, moved: false });
 
+  const rotateDragRef = useRef<{
+    active: boolean;
+    startAngle: number;
+    startRot: number;
+    startX: number;
+    useHorizontalFallback: boolean;
+  }>({ active: false, startAngle: 0, startRot: 0, startX: 0, useHorizontalFallback: false });
+
   const pinchRef = useRef<{
     active: boolean;
     startDist: number;
     startZoom: number;
+    startAngle: number;
+    startRot: number;
+    rotationUnlocked: boolean;
     midWorldX: number;
     midWorldZ: number;
-  }>({ active: false, startDist: 0, startZoom: 1, midWorldX: 0, midWorldZ: 0 });
+  }>({
+    active: false,
+    startDist: 0,
+    startZoom: 1,
+    startAngle: 0,
+    startRot: 0,
+    rotationUnlocked: false,
+    midWorldX: 0,
+    midWorldZ: 0,
+  });
 
   const nodeById = useMemo(() => {
     const m = new Map<string, { x: number; z: number }>();
@@ -595,9 +705,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       ctx.restore();
     }
 
-    // 3. Districts (polygons, dashed borders, and watermarks)
+    // 3. Districts Polygons (Neutral Grey Zone Ranges)
+    const districtCentroidItems: Array<{ name: string; x: number; z: number; tier: DistrictTier }> = [];
     if (layers.showDistricts && mapData.districts && mapData.districts.length > 0) {
-      mapData.districts.forEach((district, idx) => {
+      mapData.districts.forEach((district) => {
         const poly = getDistrictPolygon(district);
         if (poly.length < 3) return;
 
@@ -612,69 +723,50 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         });
         ctx.closePath();
 
-        const defaultColors = isDark ? DISTRICT_COLORS_DARK : DISTRICT_COLORS_LIGHT;
-        ctx.fillStyle = district.color || defaultColors[idx % defaultColors.length];
+        // Always keep district boundary fill & border neutral grey
+        ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(100, 116, 139, 0.11)';
         ctx.fill();
 
         ctx.setLineDash([8, 6]);
-        ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(71, 85, 105, 0.45)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.42)' : 'rgba(71, 85, 105, 0.42)';
+        ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.restore();
 
         const center = getPolygonCentroid(poly);
-        const cx = toScreenX(center.x, center.z);
-        const cy = toScreenY(center.z, center.x);
-        const fontSize = Math.max(13, Math.min(24, 18 * Math.sqrt(camera.zoom)));
-        ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Noto Sans TC", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = isDark ? 'rgba(226, 232, 240, 0.35)' : 'rgba(30, 41, 59, 0.32)';
-        ctx.fillText(district.name, cx, cy);
-        ctx.restore();
+        districtCentroidItems.push({
+          name: district.name,
+          x: center.x,
+          z: center.z,
+          tier: 'large',
+        });
       });
     }
 
-    const isMacroTrunkZoom = camera.zoom <= 0.135;
+    // Progressive Zoom-Out LOD Tiers:
+    // 1) isSmallestAllDistrictsZoom (<= 0.15): Trunk roads + grey district ranges + ALL districts as icons
+    // 2) isWideAreaZoom (0.15 < zoom <= 0.42): Roads + partial districts (large & medium) + key attractions
+    // 3) Detailed view (> 0.42): Full roads, buildings, and all districts
+    const isSmallestAllDistrictsZoom = camera.zoom <= 0.15;
+    const isWideAreaZoom = camera.zoom > 0.15 && camera.zoom <= 0.42;
     const isDeclutteredZoom = hideLabelsOnZoomOut && camera.zoom < 0.65;
-    const isTrunkRoadClass = (cls: string) => cls === 'highway' || cls === 'county';
+    const isTrunkRoadClass = (cls: string) =>
+      cls === 'highway' || cls === 'expressway' || cls === 'county';
+    const isWideAreaRoadClass = (cls: string) =>
+      cls === 'highway' || cls === 'expressway' || cls === 'county' || cls === 'avenue';
 
-    // 3.5. Region & City Labels from JSON (`labels`)
-    if (layers.showDistricts && mapData.labels && mapData.labels.length > 0) {
-      for (const lbl of mapData.labels) {
-        const isLarge = lbl.tier === 'large';
-        if (isMacroTrunkZoom && !isLarge) continue;
-        if (!isLarge && camera.zoom < (isDeclutteredZoom ? 0.24 : 0.16)) continue;
-        const cx = toScreenX(lbl.x, lbl.z);
-        const cy = toScreenY(lbl.z, lbl.x);
-        if (cx < -160 || cx > width + 160 || cy < -80 || cy > height + 80) continue;
-
-        ctx.save();
-        if (isUndergroundView) ctx.globalAlpha = 0.32;
-        const fontSize = isLarge
-          ? Math.max(15, Math.min(26, 20 * Math.pow(camera.zoom, 0.3)))
-          : Math.max(12, Math.min(18, 14 * Math.pow(camera.zoom, 0.25)));
-        ctx.font = `${isLarge ? '800' : '700'} ${fontSize}px "Plus Jakarta Sans", "Noto Sans TC", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineWidth = isLarge ? 4 : 3.5;
-        ctx.strokeStyle = isDark ? 'rgba(11, 18, 32, 0.72)' : 'rgba(238, 242, 246, 0.85)';
-        ctx.strokeText(lbl.name, cx, cy);
-        ctx.fillStyle = isLarge
-          ? isDark
-            ? 'rgba(226, 232, 240, 0.56)'
-            : 'rgba(30, 41, 59, 0.52)'
-          : isDark
-          ? 'rgba(203, 213, 225, 0.56)'
-          : 'rgba(51, 65, 85, 0.56)';
-        ctx.fillText(lbl.name, cx, cy);
-        ctx.restore();
-      }
-    }
-
-    const drawRectBuildingsPass = (blurredMacro: boolean) => {
+    const drawRectBuildingsPass = (blurredMacro: boolean, attractionsOnly = false) => {
       for (const b of sortedRectBuildings) {
         if (layers.buildingTypes[b.type] === false) continue;
+        if (
+          attractionsOnly &&
+          !ATTRACTION_BUILDING_TYPES.has(b.type) &&
+          b.id !== selectedBuildingId &&
+          b.id !== hoveredBuildingId
+        ) {
+          continue;
+        }
         const w = b.width ?? 10;
         const d = b.depth ?? 10;
         const maxDim = Math.max(w, d);
@@ -733,12 +825,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       }
     };
 
-    // 4. Urban Settlement Vector Polygons at Macro Zoom-Out, or Detailed Rect Buildings
-    if (isMacroTrunkZoom) {
+    // 4. Subtle Grey Vector Settlement Polygons (Medium Wide-Area Zoom only; hidden at max overview <= 0.15)
+    if (isWideAreaZoom && layers.showDistricts) {
       ctx.save();
-      ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.28)';
-      ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.20)';
-      ctx.lineWidth = 6;
+      if (isUndergroundView) ctx.globalAlpha = 0.3;
+      ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.09)' : 'rgba(100, 116, 139, 0.12)';
+      ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(71, 85, 105, 0.16)';
+      ctx.lineWidth = 3;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       for (const poly of urbanZonePolygons) {
@@ -755,8 +848,12 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ctx.stroke();
       }
       ctx.restore();
-    } else {
-      drawRectBuildingsPass(false);
+    }
+
+    if (camera.zoom > 0.42) {
+      drawRectBuildingsPass(false, false);
+    } else if (camera.zoom > 0.24) {
+      drawRectBuildingsPass(false, true);
     }
 
     // 5. Roads (Vertical Layering: surface 0, elevated 1 with drop shadow, underground -1 revealed dynamically)
@@ -897,8 +994,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       }
     };
 
-    if (isMacroTrunkZoom) {
-      // Max zoom-out: omit minor streets (represented by grey vector urban areas) & render ONLY county + highway crisply
+    if (isSmallestAllDistrictsZoom) {
+      // Smallest overview: trunk roads (highway / expressway / county) crisply over grey zones
       renderRoadBucket(edgesByElevationAndTier.surface, {
         alpha: 1,
         classFilter: isTrunkRoadClass,
@@ -907,6 +1004,24 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         alpha: 1,
         elevatedShadow: true,
         classFilter: isTrunkRoadClass,
+      });
+    } else if (isWideAreaZoom) {
+      // Wide-area zoom out: load primary & secondary road network cleanly first
+      if (!autoHideUnderground) {
+        renderRoadBucket(edgesByElevationAndTier.underground, {
+          alpha: 0.55,
+          tunnelStyle: true,
+          classFilter: isWideAreaRoadClass,
+        });
+      }
+      renderRoadBucket(edgesByElevationAndTier.surface, {
+        alpha: 1,
+        classFilter: isWideAreaRoadClass,
+      });
+      renderRoadBucket(edgesByElevationAndTier.elevated, {
+        alpha: 1,
+        elevatedShadow: true,
+        classFilter: isWideAreaRoadClass,
       });
     } else if (isUndergroundView) {
       // Dim surface & elevated roads, then render bright underground tunnels on top
@@ -945,7 +1060,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     }
 
     // 6. Metro Lines & Stations (highlighted strongly when underground X-ray is active)
-    if (layers.showMetro && !isMacroTrunkZoom && mapData.metroStations && mapData.metroStations.length > 0) {
+    if (layers.showMetro && !isSmallestAllDistrictsZoom && mapData.metroStations && mapData.metroStations.length > 0) {
       const stationMap = new Map(mapData.metroStations.map((s) => [s.id, s]));
       if (mapData.metroEdges && mapData.metroEdges.length > 0) {
         ctx.save();
@@ -980,7 +1095,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     }
 
     // 6.5 Event / Race Routes (v21 raceRoutes)
-    if (layers.showRaceRoutes !== false && !isMacroTrunkZoom && mapData.raceRoutes && mapData.raceRoutes.length > 0) {
+    if (layers.showRaceRoutes !== false && !isSmallestAllDistrictsZoom && mapData.raceRoutes && mapData.raceRoutes.length > 0) {
       for (const race of mapData.raceRoutes) {
         if (!race.points || race.points.length < 2) continue;
         const raceColor = race.color || '#7C3AED';
@@ -1307,7 +1422,8 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
     for (const [roadClass, edges] of allDrawableBuckets) {
       if (layers.roadClasses[roadClass] === false) continue;
-      if (isMacroTrunkZoom && !isTrunkRoadClass(roadClass)) continue;
+      if (isSmallestAllDistrictsZoom && !isTrunkRoadClass(roadClass)) continue;
+      if (isWideAreaZoom && !isWideAreaRoadClass(roadClass)) continue;
       if (isDeclutteredZoom && (roadClass === 'local' || roadClass === 'avenue') && roadClass !== highlightedRoadName) {
         continue;
       }
@@ -1315,7 +1431,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const effectiveMinZoom = isDeclutteredZoom
         ? Math.max(rStyle.minZoomForLabel, roadClass === 'county' ? 0.34 : rStyle.minZoomForLabel)
         : rStyle.minZoomForLabel;
-      if (!isMacroTrunkZoom && camera.zoom < effectiveMinZoom && roadClass !== highlightedRoadName) continue;
+      if (!isSmallestAllDistrictsZoom && camera.zoom < effectiveMinZoom && roadClass !== highlightedRoadName) continue;
 
       for (const e of edges) {
         if (!e.name || e.name === '一般道路') continue;
@@ -1339,7 +1455,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const screenLen = Math.hypot(bx - ax, by - ay);
         if (screenLen < 42) continue;
         const hwCode = extractHighwayRoute(e.roadClass, e.name, e.highwayRoute);
-        if (isMacroTrunkZoom && !hwCode && roadClass !== 'county') continue;
+        if (isSmallestAllDistrictsZoom && !hwCode && roadClass !== 'county') continue;
         roadLabelCandidates.push({ edge: e, screenLen, ax, ay, bx, by, hwCode });
       }
     }
@@ -1351,7 +1467,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     });
 
     const drawnRoadNameCenters = new Map<string, { x: number; y: number }[]>();
-    const minRoadLabelSpacing = isMacroTrunkZoom || isDeclutteredZoom ? 250 : 200;
+    const minRoadLabelSpacing = isSmallestAllDistrictsZoom || isDeclutteredZoom ? 250 : 200;
 
     ctx.save();
     ctx.textAlign = 'center';
@@ -1377,7 +1493,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         continue;
       }
 
-      if (isMacroTrunkZoom && edge.roadClass !== 'county') continue;
+      if (isSmallestAllDistrictsZoom && edge.roadClass !== 'county') continue;
 
       const rStyle = getRoadStyle(edge.roadClass);
       const fontSize = rStyle.order >= 4 ? 12 : 11;
@@ -1419,6 +1535,87 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     }
     ctx.restore();
 
+    // 8.5. All Districts & Regions Converted to Cartographic Icons
+    if (layers.showDistricts) {
+      const tierPriority: Record<DistrictTier, number> = { large: 3, medium: 2, small: 1 };
+      const rawDistrictItems: Array<{ name: string; x: number; z: number; tier: DistrictTier }> = [
+        ...districtCentroidItems,
+        ...(mapData.labels ?? []).map((lbl) => ({
+          name: lbl.name,
+          x: lbl.x,
+          z: lbl.z,
+          tier: (lbl.tier === 'large' || lbl.tier === 'small' ? lbl.tier : 'medium') as DistrictTier,
+        })),
+      ];
+
+      const seenDistrictNames = new Set<string>();
+      const allDistrictItems = rawDistrictItems
+        .slice()
+        .sort((a, b) => tierPriority[b.tier] - tierPriority[a.tier])
+        .filter((item) => {
+          const key = item.name.trim();
+          if (seenDistrictNames.has(key)) return false;
+          seenDistrictNames.add(key);
+          return true;
+        });
+
+      for (const dist of allDistrictItems) {
+        // Wide-area zoom shows partial districts (large + medium) alongside roads & attractions;
+        // Smallest zoom-out (<= 0.15) reveals ALL districts; Detail view (> 0.42) shows all.
+        if (isWideAreaZoom && dist.tier === 'small') continue;
+
+        const cx = toScreenX(dist.x, dist.z);
+        const cy = toScreenY(dist.z, dist.x);
+        if (cx < -100 || cx > width + 100 || cy < -60 || cy > height + 60) continue;
+
+        ctx.save();
+        if (isUndergroundView) ctx.globalAlpha = 0.4;
+        const iconR = drawDistrictIcon(ctx, cx, cy, dist.tier, isDark, isSmallestAllDistrictsZoom);
+
+        const fontSize =
+          dist.tier === 'large'
+            ? isSmallestAllDistrictsZoom
+              ? 12
+              : 13
+            : dist.tier === 'medium'
+            ? isSmallestAllDistrictsZoom
+              ? 10.5
+              : 11.5
+            : 10;
+        ctx.font = `${dist.tier === 'large' ? '700' : '600'} ${fontSize}px "Plus Jakarta Sans", "Noto Sans TC", sans-serif`;
+        const tw = ctx.measureText(dist.name).width;
+        const labelY = cy + iconR + fontSize * 0.65 + 2;
+        const labelBox: LabelBox = {
+          x1: cx - tw / 2 - 4,
+          y1: labelY - fontSize / 2 - 2,
+          x2: cx + tw / 2 + 4,
+          y2: labelY + fontSize / 2 + 2,
+        };
+
+        if (tryReserveBox(labelBox, dist.tier === 'large')) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = dist.tier === 'large' ? 3.5 : 3;
+          ctx.strokeStyle = isDark ? 'rgba(11, 18, 32, 0.92)' : 'rgba(255, 255, 255, 0.94)';
+          ctx.strokeText(dist.name, cx, labelY);
+          ctx.fillStyle =
+            dist.tier === 'large'
+              ? isDark
+                ? '#F1F5F9'
+                : '#0F172A'
+              : dist.tier === 'medium'
+              ? isDark
+                ? '#CBD5E1'
+                : '#1E293B'
+              : isDark
+              ? '#94A3B8'
+              : '#475569';
+          ctx.fillText(dist.name, cx, labelY);
+        }
+        ctx.restore();
+      }
+    }
+
     // 9. Point Buildings & All Building Labels
     const labelableBuildings = mapData.buildings
       .filter((b) => layers.buildingTypes[b.type] !== false)
@@ -1444,9 +1641,14 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         ((route.origin.buildingId && route.origin.buildingId === b.id) ||
           (route.destination.buildingId && route.destination.buildingId === b.id) ||
           (route.waypoints ?? []).some((w) => w.buildingId === b.id));
+      const isAttraction = ATTRACTION_BUILDING_TYPES.has(b.type);
 
-      // At max zoom-out (macro trunk view), hide building icons/labels except selected or active route endpoints
-      if (isMacroTrunkZoom && !isSelected && !isRouteEndpoint) {
+      // Smallest overview: hide buildings (spotlight all districts & trunk roads), keep selected/route endpoints
+      if (isSmallestAllDistrictsZoom && !isSelected && !isRouteEndpoint) {
+        continue;
+      }
+      // Wide-area zoom out: load key attractions/landmarks first along with roads & partial districts
+      if (isWideAreaZoom && !isAttraction && !isSelected && !isHovered && !isRouteEndpoint) {
         continue;
       }
 
@@ -1461,6 +1663,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
       const showPointIcon =
         isPointShape ||
+        isAttraction ||
         style.priority >= 75 ||
         isSelected ||
         isHovered ||
@@ -1470,12 +1673,19 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         isSelected ||
         isHovered ||
         isRouteEndpoint ||
-        camera.zoom >= declutteredMinZoom;
+        (isWideAreaZoom && isAttraction && camera.zoom >= (style.minZoomForLabel <= 0.18 ? 0.16 : 0.24)) ||
+        (!isWideAreaZoom && camera.zoom >= declutteredMinZoom);
 
       if (!showPointIcon && !showLabel) continue;
 
-      if (isPointShape || style.priority >= 75 || isSelected || isHovered) {
-        if (isSelected || isHovered || isRouteEndpoint || camera.zoom >= declutteredMinZoom * 0.75) {
+      if (isPointShape || isAttraction || style.priority >= 75 || isSelected || isHovered) {
+        if (
+          isSelected ||
+          isHovered ||
+          isRouteEndpoint ||
+          (isWideAreaZoom && isAttraction) ||
+          camera.zoom >= declutteredMinZoom * 0.75
+        ) {
           const iconR = isSelected ? 11 : isPointShape ? 9 : 7.5;
           ctx.save();
           if (isUndergroundView && !isSelected && !isRouteEndpoint) ctx.globalAlpha = 0.42;
@@ -1518,7 +1728,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         const fontSize = isSelected || style.priority >= 90 ? 12.5 : 11.5;
         ctx.font = `${isSelected || style.priority >= 80 ? '600' : '500'} ${fontSize}px "Noto Sans TC", sans-serif`;
         const textW = ctx.measureText(b.name).width;
-        const offsetY = isPointShape || style.priority >= 75 ? 16 : 0;
+        const offsetY = isPointShape || isAttraction || style.priority >= 75 ? 16 : 0;
 
         const padX = isDeclutteredZoom ? 10 : 4;
         const padY = isDeclutteredZoom ? 6 : 3;
@@ -1547,7 +1757,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     // 9.5. Highway Interchange Markers & Labels
     if (
       layers.roadClasses.highway !== false &&
-      !isMacroTrunkZoom &&
+      !isSmallestAllDistrictsZoom &&
       camera.zoom >= (isDeclutteredZoom ? 0.36 : 0.22)
     ) {
       for (const n of mapData.nodes) {
@@ -1898,6 +2108,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     sortedRectBuildings,
     trackedPosition,
     tunnelPortals,
+    urbanZonePolygons,
   ]);
 
   useEffect(() => {
@@ -1916,6 +2127,23 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   }, [draw]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (e.button === 2) {
+      e.preventDefault();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const dx = sx - rect.width / 2;
+      const dy = sy - rect.height / 2;
+      rotateDragRef.current = {
+        active: true,
+        startAngle: Math.atan2(dy, dx),
+        startRot: rotationRad,
+        startX: e.clientX,
+        useHorizontalFallback: Math.hypot(dx, dy) < 24,
+      };
+      setHoverTooltip(null);
+      return;
+    }
     if (e.button !== 0) return;
     dragRef.current = {
       active: true,
@@ -1931,6 +2159,21 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
+
+    if (rotateDragRef.current.active) {
+      setHoverTooltip(null);
+      let nextRot: number;
+      if (rotateDragRef.current.useHorizontalFallback) {
+        nextRot = rotateDragRef.current.startRot + (e.clientX - rotateDragRef.current.startX) * 0.0075;
+      } else {
+        const curAngle = Math.atan2(sy - rect.height / 2, sx - rect.width / 2);
+        const delta = normalizeAngleDelta(curAngle - rotateDragRef.current.startAngle);
+        nextRot = rotateDragRef.current.startRot + delta;
+      }
+      onRotationChange?.(nextRot);
+      return;
+    }
+
     const worldPt = screenToWorld(sx, sy, rect.width, rect.height, camera);
     onCursorMove({ x: Math.round(worldPt.x), z: Math.round(worldPt.z) });
 
@@ -1995,6 +2238,26 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
             containerW: rect.width,
             containerH: rect.height,
           });
+        } else if (layers.showDistricts && mapData.labels && mapData.labels.length > 0) {
+          const hitRadius = Math.max(12, 16 / camera.zoom);
+          const isSmallestZoom = camera.zoom <= 0.15;
+          const isWideZoom = camera.zoom > 0.15 && camera.zoom <= 0.42;
+          const hitLbl = mapData.labels.find((lbl) => {
+            if (isWideZoom && lbl.tier === 'small') return false;
+            return Math.hypot(worldPt.x - lbl.x, worldPt.z - lbl.z) <= hitRadius;
+          });
+          if (hitLbl) {
+            setHoverTooltip({
+              title: hitLbl.name,
+              subtitle: `${isSmallestZoom || hitLbl.tier === 'large' ? '行政分區' : '聚落分區'} · (${Math.round(hitLbl.x)}, ${Math.round(hitLbl.z)})`,
+              sx,
+              sy,
+              containerW: rect.width,
+              containerH: rect.height,
+            });
+          } else {
+            setHoverTooltip(null);
+          }
         } else {
           setHoverTooltip(null);
         }
@@ -2006,6 +2269,10 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   };
 
   const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (rotateDragRef.current.active && (e.button === 2 || !dragRef.current.active)) {
+      rotateDragRef.current.active = false;
+      return;
+    }
     if (!dragRef.current.active) return;
     const wasMoved = dragRef.current.moved;
     dragRef.current.active = false;
@@ -2075,6 +2342,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const t1 = e.touches[0];
       const t2 = e.touches[1];
       const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const angle = Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX);
       const rect = e.currentTarget.getBoundingClientRect();
       const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
       const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
@@ -2084,6 +2352,9 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
         active: true,
         startDist: Math.max(10, dist),
         startZoom: camera.zoom,
+        startAngle: angle,
+        startRot: rotationRad,
+        rotationUnlocked: false,
         midWorldX: worldMid.x,
         midWorldZ: worldMid.z,
       };
@@ -2111,16 +2382,33 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       const t1 = e.touches[0];
       const t2 = e.touches[1];
       const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const angle = Math.atan2(t2.clientY - t1.clientY, t2.clientX - t1.clientX);
       const rect = e.currentTarget.getBoundingClientRect();
       const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
       const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
+
+      if (!pinchRef.current.rotationUnlocked) {
+        const rawDelta = normalizeAngleDelta(angle - pinchRef.current.startAngle);
+        if (Math.abs(rawDelta) > 0.055) {
+          pinchRef.current.rotationUnlocked = true;
+          pinchRef.current.startAngle = angle;
+        }
+      }
+
+      const nextRot = pinchRef.current.rotationUnlocked
+        ? pinchRef.current.startRot + normalizeAngleDelta(angle - pinchRef.current.startAngle)
+        : pinchRef.current.startRot;
+
+      if (pinchRef.current.rotationUnlocked) {
+        onRotationChange?.(nextRot);
+      }
 
       const scale = dist / pinchRef.current.startDist;
       const newZoom = Math.max(0.06, Math.min(8, pinchRef.current.startZoom * scale));
       const dx = midX - rect.width / 2;
       const dy = midY - rect.height / 2;
-      const cosR = Math.cos(rotationRad);
-      const sinR = Math.sin(rotationRad);
+      const cosR = Math.cos(nextRot);
+      const sinR = Math.sin(nextRot);
       const ux = dx * cosR + dy * sinR;
       const uz = -dx * sinR + dy * cosR;
       const newCamX = pinchRef.current.midWorldX - ux / newZoom;
@@ -2190,11 +2478,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
       <canvas
         ref={canvasRef}
         className={`block w-full h-full touch-none ${cursorClass}`}
+        onContextMenu={(e) => e.preventDefault()}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={() => {
           dragRef.current.active = false;
+          rotateDragRef.current.active = false;
           setHoveredBuildingId(null);
           setHoverTooltip(null);
           onCursorMove(null);

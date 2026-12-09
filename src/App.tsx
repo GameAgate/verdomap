@@ -42,17 +42,19 @@ const VALID_VEHICLES: ReadonlySet<VehicleId> = new Set([
   'shiwa_fly',
 ]);
 
+const SETTINGS_SCHEMA_VERSION = '1.1d';
+
 const DEFAULT_SETTINGS: AppSettings = {
   isDark: false,
   language: 'zh-TW',
   showHighwayExitSign: true,
   showIntersectionSign: false,
-  headingMode: 'north_up',
+  headingMode: 'follow_heading',
   autoHideUnderground: false,
   showRemainingDistance: true,
   showDriveTransitionAlert: true,
   hideLabelsOnZoomOut: true,
-  enableWaypoints: true,
+  enableWaypoints: false,
 };
 
 function loadSettingsFromStorage(): AppSettings {
@@ -65,6 +67,7 @@ function loadSettingsFromStorage(): AppSettings {
       parsed.language === 'zh-CN' || parsed.language === 'en' || parsed.language === 'zh-TW'
         ? parsed.language
         : 'zh-TW';
+    const isUpgradedSchema = parsed.settingsVersion === SETTINGS_SCHEMA_VERSION;
     return {
       isDark: typeof parsed.isDark === 'boolean' ? parsed.isDark : DEFAULT_SETTINGS.isDark,
       language: lang,
@@ -76,10 +79,11 @@ function loadSettingsFromStorage(): AppSettings {
         typeof parsed.showIntersectionSign === 'boolean'
           ? parsed.showIntersectionSign
           : DEFAULT_SETTINGS.showIntersectionSign,
-      headingMode:
-        parsed.headingMode === 'follow_heading' || parsed.headingMode === 'north_up'
+      headingMode: isUpgradedSchema
+        ? parsed.headingMode === 'follow_heading' || parsed.headingMode === 'north_up'
           ? parsed.headingMode
-          : DEFAULT_SETTINGS.headingMode,
+          : DEFAULT_SETTINGS.headingMode
+        : DEFAULT_SETTINGS.headingMode,
       autoHideUnderground:
         typeof parsed.autoHideUnderground === 'boolean'
           ? parsed.autoHideUnderground
@@ -96,10 +100,11 @@ function loadSettingsFromStorage(): AppSettings {
         typeof parsed.hideLabelsOnZoomOut === 'boolean'
           ? parsed.hideLabelsOnZoomOut
           : DEFAULT_SETTINGS.hideLabelsOnZoomOut,
-      enableWaypoints:
-        typeof parsed.enableWaypoints === 'boolean'
+      enableWaypoints: isUpgradedSchema
+        ? typeof parsed.enableWaypoints === 'boolean'
           ? parsed.enableWaypoints
-          : DEFAULT_SETTINGS.enableWaypoints,
+          : DEFAULT_SETTINGS.enableWaypoints
+        : DEFAULT_SETTINGS.enableWaypoints,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -299,7 +304,10 @@ export default function App() {
         : 'zh-Hant';
     document.title = TRANSLATIONS[settings.language].appName;
     try {
-      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      window.localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({ ...settings, settingsVersion: SETTINGS_SCHEMA_VERSION })
+      );
     } catch {
       // Ignore storage quota errors
     }
@@ -617,27 +625,19 @@ export default function App() {
     [sidebarCollapsed]
   );
 
-  // Smoothly animate mapRotationRad when toggling headingMode or stopping simulation while paused
-  useEffect(() => {
+  const animateRotationTo = useCallback((targetRot: number, duration = 260) => {
     if (rotAnimFrameRef.current !== null) {
       cancelAnimationFrame(rotAnimFrameRef.current);
       rotAnimFrameRef.current = null;
     }
-    const targetRot =
-      settings.headingMode === 'follow_heading' && isSimulating && simFrame
-        ? -Math.PI / 2 - simFrame.headingRad
-        : 0;
-
-    if (isSimulating && simPlaying) return;
-
     if (Math.abs(lerpAngle(mapRotationRef.current, targetRot, 1) - mapRotationRef.current) < 1e-4) {
+      mapRotationRef.current = targetRot;
       setMapRotationRad(targetRot);
       return;
     }
 
     const startRot = mapRotationRef.current;
     const startTs = performance.now();
-    const duration = 260;
 
     const animateRot = (now: number) => {
       const t = Math.min(1, (now - startTs) / duration);
@@ -652,14 +652,41 @@ export default function App() {
       }
     };
     rotAnimFrameRef.current = requestAnimationFrame(animateRot);
+  }, []);
 
+  const prevIsSimulatingRef = useRef(isSimulating);
+  const prevHeadingModeRef = useRef(settings.headingMode);
+
+  // Smoothly animate mapRotationRad when toggling headingMode or stopping simulation,
+  // while preserving manual desktop/mobile map rotation during free browsing.
+  useEffect(() => {
+    const wasSimulating = prevIsSimulatingRef.current;
+    const prevHeading = prevHeadingModeRef.current;
+    prevIsSimulatingRef.current = isSimulating;
+    prevHeadingModeRef.current = settings.headingMode;
+
+    if (isSimulating && simPlaying) return;
+
+    if (isSimulating && simFrame) {
+      const targetRot =
+        settings.headingMode === 'follow_heading' ? -Math.PI / 2 - simFrame.headingRad : 0;
+      animateRotationTo(targetRot);
+      return;
+    }
+
+    if ((wasSimulating && !isSimulating) || (prevHeading !== settings.headingMode && settings.headingMode === 'north_up')) {
+      animateRotationTo(0);
+    }
+  }, [animateRotationTo, isSimulating, settings.headingMode, simFrame, simPlaying]);
+
+  useEffect(() => {
     return () => {
       if (rotAnimFrameRef.current !== null) {
         cancelAnimationFrame(rotAnimFrameRef.current);
         rotAnimFrameRef.current = null;
       }
     };
-  }, [isSimulating, settings.headingMode, simFrame, simPlaying]);
+  }, []);
 
   // Simulation playback loop
   useEffect(() => {
@@ -1115,6 +1142,14 @@ export default function App() {
           setCamera(cam);
         }}
         rotationRad={mapRotationRad}
+        onRotationChange={(nextRot) => {
+          if (rotAnimFrameRef.current !== null) {
+            cancelAnimationFrame(rotAnimFrameRef.current);
+            rotAnimFrameRef.current = null;
+          }
+          mapRotationRef.current = nextRot;
+          setMapRotationRad(nextRot);
+        }}
         headingMode={settings.headingMode}
         layers={layers}
         isDark={isDark}
@@ -1321,6 +1356,7 @@ export default function App() {
         settings={settings}
         onChangeSettings={setSettings}
         rotationRad={mapRotationRad}
+        onResetRotation={() => animateRotationTo(0)}
         isSimulating={isSimulating}
         mode={mode}
         currentUser={currentUser}
@@ -1362,6 +1398,7 @@ export default function App() {
         }}
         onFitMap={() => {
           if (isSimulating) setSimFollowCamera(false);
+          animateRotationTo(0);
           animateCameraTo(computeBoundsCamera(roadGraph.bounds), 420);
         }}
         onImportJson={handleImportJson}

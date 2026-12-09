@@ -256,18 +256,21 @@ export async function deletePlacePhoto(photoId: string): Promise<void> {
 
 export async function fetchPlaceNotes(placeKey: string): Promise<PlaceNoteItem[]> {
   const safeKey = placeKey.slice(0, 128);
-  let snap;
+  let directSnap;
+  let listSnap;
   try {
-    snap = await getDocs(
-      query(collection(db, 'place_notes'), where('placeKey', '==', safeKey), limit(100))
-    );
+    [directSnap, listSnap] = await Promise.all([
+      getDoc(doc(db, 'place_notes', safeKey)),
+      getDocs(query(collection(db, 'place_notes'), where('placeKey', '==', safeKey), limit(20))),
+    ]);
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, `place_notes/${safeKey}`);
   }
-  const notes: PlaceNoteItem[] = [];
-  snap.forEach((docSnap) => {
+
+  const byId = new Map<string, PlaceNoteItem>();
+  const pushDoc = (docSnap: { id: string; data: () => Record<string, unknown> }) => {
     const d = docSnap.data();
-    notes.push({
+    byId.set(docSnap.id, {
       id: docSnap.id,
       placeKey: String(d.placeKey ?? safeKey),
       placeName: String(d.placeName ?? ''),
@@ -275,9 +278,25 @@ export async function fetchPlaceNotes(placeKey: string): Promise<PlaceNoteItem[]
       note: String(d.note ?? ''),
       createdAtMs: extractTimestampMs(d.createdAt),
     });
+  };
+
+  if (directSnap.exists()) {
+    pushDoc(directSnap);
+  }
+  listSnap.forEach((docSnap) => {
+    if (!byId.has(docSnap.id)) {
+      pushDoc(docSnap);
+    }
   });
-  notes.sort((a, b) => b.createdAtMs - a.createdAtMs);
-  return notes;
+
+  const notes = Array.from(byId.values());
+  // Enforce strictly 1 note per location (canonical safeKey doc or earliest author wins)
+  notes.sort((a, b) => {
+    if (a.id === safeKey && b.id !== safeKey) return -1;
+    if (b.id === safeKey && a.id !== safeKey) return 1;
+    return a.createdAtMs - b.createdAtMs;
+  });
+  return notes.slice(0, 1);
 }
 
 export async function submitPlaceNote(params: {
@@ -286,6 +305,7 @@ export async function submitPlaceNote(params: {
   authorMcId: string;
   note: string;
 }): Promise<void> {
+  const safeKey = params.placeKey.slice(0, 128);
   const cleanAuthor = params.authorMcId.trim().slice(0, 32);
   if (cleanAuthor.length < 2) {
     throw new Error('請填寫至少 2 個字元的作者名稱或 MC ID');
@@ -294,17 +314,43 @@ export async function submitPlaceNote(params: {
   if (!cleanNote) {
     throw new Error('請輸入地點說明內容');
   }
-  const noteId = generateDocId('note');
+
+  const alreadyExistsMsg = '此地點已有說明（每個地點僅限一人撰寫一則說明）';
   try {
-    await setDoc(doc(db, 'place_notes', noteId), {
-      placeKey: params.placeKey.slice(0, 128),
+    const [directSnap, listSnap] = await Promise.all([
+      getDoc(doc(db, 'place_notes', safeKey)),
+      getDocs(query(collection(db, 'place_notes'), where('placeKey', '==', safeKey), limit(1))),
+    ]);
+    if (directSnap.exists() || !listSnap.empty) {
+      throw new Error(alreadyExistsMsg);
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message === alreadyExistsMsg) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.GET, `place_notes/${safeKey}`);
+  }
+
+  try {
+    await setDoc(doc(db, 'place_notes', safeKey), {
+      placeKey: safeKey,
       placeName: params.placeName.trim().slice(0, 120) || '未命名地點',
       authorMcId: cleanAuthor,
       note: cleanNote,
       createdAt: serverTimestamp(),
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, `place_notes/${noteId}`);
+    try {
+      const checkSnap = await getDoc(doc(db, 'place_notes', safeKey));
+      if (checkSnap.exists()) {
+        throw new Error(alreadyExistsMsg);
+      }
+    } catch (innerErr) {
+      if (innerErr instanceof Error && innerErr.message === alreadyExistsMsg) {
+        throw innerErr;
+      }
+    }
+    handleFirestoreError(err, OperationType.CREATE, `place_notes/${safeKey}`);
   }
 }
 

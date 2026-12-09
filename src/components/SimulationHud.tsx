@@ -178,7 +178,7 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
             <div
               className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
                 isApproachingTurn
-                  ? 'bg-amber-700/90 dark:bg-amber-800/90 animate-pulse'
+                  ? 'bg-amber-700/90 dark:bg-amber-800/90 ring-2 ring-amber-200/70'
                   : 'bg-emerald-800/80 dark:bg-emerald-900/80'
               }`}
             >
@@ -291,7 +291,7 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
 
         {/* RHD / LHD Drive Transition Alert Banner */}
         {activeTransitionAlert && (
-          <div className="pointer-events-auto w-full max-w-md rounded-xl bg-amber-400 text-slate-950 border-2 border-slate-900 shadow-lg px-3.5 py-2 flex items-center gap-2.5 animate-pulse">
+          <div className="pointer-events-auto w-full max-w-md rounded-xl bg-amber-400 text-slate-950 border border-amber-600/80 shadow-lg px-3.5 py-2 flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-slate-900 text-amber-300 flex items-center justify-center shrink-0">
               <ArrowLeftRight className="w-4 h-4" />
             </div>
@@ -316,10 +316,10 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
         {/* Highway Exit Overhead Sign (Green) */}
         {!frame.finished && roadSign?.mode === 'highway' && roadSign.highway && (
           <div
-            className={`pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg text-white border-2 shadow-lg overflow-hidden transition-colors ${
+            className={`pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg text-white border shadow-lg overflow-hidden transition-colors ${
               isApproachingExit
                 ? 'bg-amber-800 dark:bg-amber-900 border-amber-300'
-                : 'bg-emerald-900 dark:bg-emerald-950 border-white/85'
+                : 'bg-emerald-900 dark:bg-emerald-950 border-white/75'
             }`}
           >
             <div className="px-3.5 py-1.5 bg-black/25 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] font-medium text-emerald-100">
@@ -391,7 +391,7 @@ export const SimulationHud: React.FC<SimulationHudProps> = ({
 
         {/* Surface Road Intersection Sign (Blue) */}
         {!frame.finished && roadSign?.mode === 'intersection' && roadSign.intersection && (
-          <div className="pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg bg-blue-800 dark:bg-blue-950 text-white border-2 border-white/85 shadow-lg overflow-hidden">
+          <div className="pointer-events-auto w-full max-w-md rounded-xl md:rounded-lg bg-blue-800 dark:bg-blue-950 text-white border border-white/75 shadow-lg overflow-hidden">
             <div className="px-3.5 py-1.5 bg-blue-900/60 border-b border-white/25 flex items-center justify-between gap-2 text-[11px] text-blue-100">
               <span className="truncate">
                 {t('drivingLabel')}

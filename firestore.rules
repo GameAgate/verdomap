@@ -132,11 +132,13 @@ service cloud.firestore {
       allow delete: if isValidId(photoId);
     }
 
-    // Public place community descriptions/notes
+    // Public place community descriptions/notes (strictly 1 note per placeKey)
     match /place_notes/{noteId} {
       allow get: if isValidId(noteId);
       allow list: if resource.data.placeKey is string && resource.data.placeKey.size() <= 128;
-      allow create: if isValidId(noteId) && isValidPlaceNote(incoming());
+      allow create: if isValidId(noteId) &&
+        isValidPlaceNote(incoming()) &&
+        incoming().placeKey == noteId;
       allow update: if false;
       allow delete: if isValidId(noteId);
     }

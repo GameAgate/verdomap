@@ -26,6 +26,7 @@ interface MapControlsProps {
   settings: AppSettings;
   onChangeSettings: (next: AppSettings) => void;
   rotationRad?: number;
+  onResetRotation?: () => void;
   isSimulating?: boolean;
   mode?: 'search' | 'directions';
   currentUser: AuthUser | null;
@@ -53,6 +54,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
   settings,
   onChangeSettings,
   rotationRad = 0,
+  onResetRotation,
   isSimulating = false,
   mode = 'search',
   currentUser,
@@ -76,8 +78,16 @@ export const MapControls: React.FC<MapControlsProps> = ({
   const [openMenu, setOpenMenu] = useState<'layers' | 'settings' | 'account' | null>(null);
 
   const isFollowHeading = settings.headingMode === 'follow_heading';
+  let normalizedRot = rotationRad % (Math.PI * 2);
+  if (normalizedRot > Math.PI) normalizedRot -= Math.PI * 2;
+  if (normalizedRot <= -Math.PI) normalizedRot += Math.PI * 2;
+  const isManuallyRotated = !isSimulating && Math.abs(normalizedRot) > 0.03;
 
   const handleToggleHeadingMode = () => {
+    if (isManuallyRotated && onResetRotation) {
+      onResetRotation();
+      return;
+    }
     onChangeSettings({
       ...settings,
       headingMode: isFollowHeading ? 'north_up' : 'follow_heading',
@@ -485,6 +495,7 @@ export const MapControls: React.FC<MapControlsProps> = ({
               settings={settings}
               onChangeSettings={onChangeSettings}
               mapData={mapData}
+              isAdmin={currentUser?.role === 'admin'}
               onImportJson={onImportJson}
               onImportError={onImportError}
               onResetDefaultMap={onResetDefaultMap}

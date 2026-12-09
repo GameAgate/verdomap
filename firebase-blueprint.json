@@ -147,7 +147,7 @@
     },
     "PlaceNote": {
       "title": "PlaceNote",
-      "description": "Community-contributed place description/note authored by any player and visible to all users.",
+      "description": "Single community-contributed place description/note per location (at most 1 note per placeKey, keyed by placeKey as document ID).",
       "type": "object",
       "properties": {
         "placeKey": {
@@ -243,7 +243,7 @@
     },
     "/place_notes/{noteId}": {
       "schema": { "$ref": "#/entities/PlaceNote" },
-      "description": "Public community-contributed descriptions per map location."
+      "description": "Single public community-contributed description per map location (noteId matches placeKey)."
     },
     "/content_reports/{reportId}": {
       "schema": { "$ref": "#/entities/ContentReport" },

@@ -439,6 +439,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         settings={settings}
         onChangeSettings={onChangeSettings}
         mapData={mapData}
+        isAdmin={currentUser?.role === 'admin'}
         onImportJson={onImportJson}
         onImportError={onImportError}
         onResetDefaultMap={onResetDefaultMap}
